@@ -27,5 +27,5 @@
     </div>
     {%- endif -%}
   {%- endfor -%}
-  {%- if site.write_url -%}<a class="rd-cats__edit" href="{{ site.write_url }}/categories" rel="nofollow" data-write><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19 4 20zM14.5 6l3.5 3.5"/></svg>카테고리 편집</span></a>{%- endif -%}
+  {%- if site.write_url -%}<div class="rd-cats__own"><a class="rd-cats__edit" href="{{ site.write_url }}/private" rel="nofollow" data-write><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 11V8a4.500 4.500 0 0 1 9 0v3M5.500 11h13v9h-13z"/></svg>비공개 글</span></a><a class="rd-cats__edit" href="{{ site.write_url }}/categories" rel="nofollow" data-write><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19 4 20zM14.5 6l3.5 3.5"/></svg>카테고리 편집</span></a></div>{%- endif -%}
 </div>

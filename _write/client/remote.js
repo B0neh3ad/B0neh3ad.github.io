@@ -1,6 +1,7 @@
 // 서버(src/worker.js)와 주고받는 부분. 글 목록과 초안의 해석은 여기서 한다.
 export const BLOG = "https://b0neh3ad.github.io";
 import { readGroups } from "./category.js";
+import { readPrivate, expectOf, hidePlan } from "./private.js";
 
 export async function api(path, body) {
   let r;
@@ -50,12 +51,24 @@ export async function loadCategories() {
   if (!r.ref || !r.nav?.text || !r.pages || !r.object) throw new Error("블로그의 카테고리를 읽지 못했습니다");
   for (const d of r.object.entries) for (const f of d.object?.entries ?? []) if (typeof f.object?.text === "string") posts.push({ path: `_posts/${d.name}/${f.name}`, text: f.object.text });
   for (const f of r.pages.entries) pages[`_pages/categories/${f.name}`] = f.object?.text;
-  return { head: r.ref.target.oid, nav: r.nav.text, posts, pages };
+  const images = new Map((r.images?.entries ?? []).map((f) => [f.name, f.oid]));
+  return { images, head: r.ref.target.oid, nav: r.nav.text, posts, pages };
 }
 export const saveCategories = async (base, files) => (await api("/categories", { base, files })).json();
 
+/* 비공개 글 */
+export const loadPrivate = async () => readPrivate(await query("/private"));
+export const savePrivate = async (files, priv, message, expect) => (await api("/private", { files, message, expect: { ...expectOf(files, priv), ...expect } })).json();
+// 공개 → 비공개: 비공개 저장소에 먼저 복사하고, 공개 저장소에서 지울 파일을 돌려준다
+export async function copyPrivate(hide, { posts, images }, priv, extra = []) {
+  const h = hidePlan(hide, posts, images);
+  for (const i of h.copy) if (!priv.images.has(i.path.split("/").pop())) await upload("drafts", await toBase64(await (await api(`/blog/blob/${i.sha}`)).blob()));
+  const files = [...h.files, ...h.copy, ...extra]; if (files.length) await savePrivate(files, priv, hide.length ? "Make private" : "Edit private categories");
+  return h.drop;
+}
+
 /* 초안 파일: drafts/<id>/index.md + 이미지. 값은 JSON으로 적는다(YAML의 부분집합이라 GitHub에서도 front matter로 읽힌다) */
-const META = ["title", "category", "tags", "slug", "slugTouched", "toc", "math", "newCategory", "updated"], IMG = /^tmp-([a-z0-9]+)\.(png|jpeg|gif|webp)$/;
+const META = ["title", "category", "tags", "slug", "slugTouched", "toc", "math", "newCategory", "private", "origin", "updated"], IMG = /^tmp-([a-z0-9]+)\.(png|jpeg|gif|webp)$/;
 export const draftText = (d) => `---\n${META.map((k) => `${k}: ${JSON.stringify(d[k] ?? null)}`).join("\n")}\n---\n${d.body}`;
 function parseDraft(id, text) {
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/); if (!m) return null;

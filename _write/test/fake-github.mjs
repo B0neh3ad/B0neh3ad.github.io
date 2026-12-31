@@ -35,10 +35,8 @@ export function start(port, back) {
     if (u.pathname === "/graphql") {
       const { query, variables: v } = JSON.parse(raw), r = repos[`${v.owner}/${v.name}`], obj = (e) => { const x = ls(r.files, e.replace("main:", "")); return x && { entries: x }; };
       const o = { isPrivate: r.isPrivate, ref: { target: { oid: r.head, tree: { oid: r.tree, entries: ls(r.files, "") } } } };
-      if (v.path) o.object = obj(v.path); if (query.includes('"main:_posts"')) o.object = obj("main:_posts");
       const blob = (e) => { const s = r.files.get(e.replace("main:", "")); return s ? { oid: s, text: blobs.get(s).toString("utf8") } : null; };
-      if (query.includes("pages:")) o.pages = obj("main:_pages/categories"); if (query.includes("nav:")) o.nav = blob("_data/navigation.yml"); if (v.page) { o.page = blob(v.page); o.dirs = obj("main:_posts"); }
-      if (v.dir) { o.posts = obj(v.dir); o.images = obj("main:assets/images"); }
+      for (const [, key, lit, name] of query.matchAll(/(?:(\w+):)?object\(expression:(?:"([^"]+)"|\$(\w+))\)/g)) { const e = lit ?? v[name]; o[key ?? "object"] = blob(e) ?? obj(e); }
       return send(200, { data: { repository: o } });
     }
     const m = u.pathname.match(/^\/repos\/([^/]+\/[^/]+)\/git\/(\w+)(?:\/(.+))?$/), r = m && repos[m[1]]; if (!r) return send(404, {});
@@ -54,7 +52,7 @@ export function start(port, back) {
     if (m[2] === "refs") {
       if (state.race > 0) { state.race--; const h = rand(); commits.set(h, { tree: r.tree }); r.head = h; }
       const c = commits.get(b.sha); if (c.parents[0] !== r.head || b.force) return send(422, {});
-      r.head = b.sha; r.tree = c.tree; r.files = trees.get(c.tree); r.message = c.message; return send(200, {});
+      r.head = b.sha; r.tree = c.tree; r.files = trees.get(c.tree); r.message = c.message; state.onCommit?.(m[1], r.files); return send(200, {});
     }
     send(404, {});
   });

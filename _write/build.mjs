@@ -5,7 +5,7 @@ import { SECURITY } from "./src/security.mjs";
 process.chdir(import.meta.dirname);
 await rm("dist", { recursive: true, force: true });
 await mkdir("dist/blog", { recursive: true });
-await build({ entryPoints: { app: "client/main.js", categories: "client/categories.js" }, bundle: true, format: "esm", minify: true, outdir: "dist", loader: { ".woff2": "dataurl", ".woff": "empty", ".ttf": "empty" } });
+await build({ entryPoints: { app: "client/main.js", categories: "client/categories.js", private: "client/reader.js" }, bundle: true, format: "esm", minify: true, outdir: "dist", loader: { ".woff2": "dataurl", ".woff": "empty", ".ttf": "empty" } });
 await cp("static", "dist", { recursive: true });
 for (const f of ["base", "calm"]) await cp(`../assets/css/redesign/${f}.css`, `dist/blog/${f}.css`);
 await cp("../assets/images/favicon.svg", "dist/favicon.svg");

@@ -116,3 +116,7 @@ dialog { color: var(--fg); } dialog::backdrop { background: rgb(0 0 0 / .36); }
 .c-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; } .c-note b { color: var(--fg); font-weight: 500; }
 .a-head .c-cat { margin-bottom: -4px; } .a-head .c-note { display: none; } .a-head .c-btn { width: auto; min-height: 30px; margin-left: -10px; padding: 0 8px 0 10px; border-color: transparent; border-radius: 8px; background: none; color: var(--muted); font-size: 13.5px; } .a-head .c-btn:hover, .a-head .c-btn[aria-expanded="true"] { background: var(--accent-soft); color: var(--fg); } .a-head .c-pop { left: -10px; width: 20rem; }
 @media (max-width: 800px) { .c-in, .c-form .f-slug { font-size: 16px; } .c-opt, .c-g { min-height: 42px; } .c-tool { width: 40px; height: 40px; } .a-head .c-pop { max-width: calc(100vw - 20px); } }
+
+/* 공개 범위 */
+.seg { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); } .seg button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 14px; cursor: pointer; } .seg [aria-pressed="true"] { background: var(--accent-soft); color: var(--fg); } .seg button:disabled { opacity: .4; cursor: default; }
+.seg svg, .c-g span svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .c-g span { display: inline-flex; align-items: center; gap: 6px; }

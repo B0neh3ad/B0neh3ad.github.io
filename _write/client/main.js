@@ -1,6 +1,6 @@
 import "katex/dist/katex.min.css";
 import "./style.css";
-import { store } from "./store.js";
+import { store, blank, id } from "./store.js";
 import { createEditor, toolbar, EditorView } from "./editor.js";
 import { renderInto, inlineTitle } from "./preview.js";
 import { today } from "./post-format.js";
@@ -8,10 +8,12 @@ import * as F from "./fields.js";
 import { h, icon, toast } from "./ui.js";
 import { startSync, sync, needsSync } from "./sync.js";
 import { categoryPicker, commitPickers } from "./picker.js";
-import { BLOG, loadMeta } from "./remote.js";
+import { api, BLOG, loadMeta, loadPrivate, toBase64 } from "./remote.js";
+import { refs } from "./private.js";
+import { PRIVATE } from "./menu.js";
 
 const app = document.getElementById("app");
-const day = () => today().replaceAll("-", ".");
+const day = () => (store.draft.origin?.date ?? today()).replaceAll("-", ".");
 const ALL = ["h1", "h2", "h3", "|", "bold", "italic", "strike", "code", "|", "quote", "ul", "ol", "|", "link", "image", "codeblock"];
 
 function previewPane(cls = "") {
@@ -98,24 +100,44 @@ function mount() {
     m.replaceChildren(...(d.category ? [h("span", {}, d.category)] : []), h("time", { class: "rd-item__date" }, day()));
     thumb.replaceChildren(...(src ? [h("img", { src: store.resolve(src), alt: "" })] : []));
   });
+  const slug = field("주소", F.slugField(), "slug"); store.on(() => { slug.hidden = store.isPrivate(); });
+  const back = () => { const d = store.draft; if (d.origin && !d.private) store.set({ private: true, category: d.category || d.origin.category }); }; // 공개를 그만두면 다시 비공개로
+  dlg.addEventListener("cancel", back);
   dlg.append(h("div", { class: "sheet__in" },
     h("section", {}, h("h2", {}, "목록에 보이는 모습"), h("div", { class: "rd-item__link" }, h("span", { class: "rd-item__tx" }, t, m), thumb), F.fileInfo()),
-    h("section", {}, field("카테고리", categoryPicker(), "category"), field("주소", F.slugField(), "slug"), F.tocToggle(), F.mathToggle(), F.err("title"), F.err("body"),
-      h("div", { class: "row" }, h("button", { type: "button", class: "btn btn--quiet", onclick: () => dlg.close() }, "취소"), F.publishButton("발행하기")))));
+    h("section", {}, field("공개 범위", F.visibility()), field("카테고리", categoryPicker(), "category"), slug, F.tocToggle(), F.mathToggle(), F.err("title"), F.err("body"),
+      h("div", { class: "row" }, h("button", { type: "button", class: "btn btn--quiet", onclick: () => { dlg.close(); back(); } }, "취소"), F.publishButton()))));
   const openSheet = async () => { if (!commitPickers()) return; if (!store.meta.categories.length) await meta(); store.errors = {}; store.emit("sheet"); if (!store.draft.title.trim() || !store.draft.body.trim()) { store.check(); const { title, body } = store.errors; store.errors = Object.fromEntries(Object.entries({ title, body }).filter(([, v]) => v)); store.emit("errors"); return; } dlg.showModal(); };
-  const left = h("div", { class: "a-left" }, head, cm, h("footer", { class: "a-foot" }, exit(), F.saveStatus(), F.draftsButton(), h("button", { type: "button", class: "btn btn--main", onclick: openSheet }, "발행")));
+  const left = h("div", { class: "a-left" }, head, cm, h("footer", { class: "a-foot" }, exit(), F.saveStatus(), F.draftsButton(), h("button", { type: "button", class: "btn btn--main", onclick: openSheet })));
+  store.on(() => { left.querySelector(".a-foot .btn--main").textContent = store.draft.private || store.isPrivate() ? "저장" : "발행"; });
   const root = h("div", { class: "a" }, left, pv.pane, dlg);
   app.append(root);
   const view = createEditor(cm);
   head.append(tabs(root, syncScroll(view, pv)), categoryPicker(), F.titleField(() => view.focus()), F.err("title"), F.tagField(), toolbar(view, ALL), F.err("body"));
   addEventListener("publish-blocked", () => { if (!dlg.open && (store.errors.category || store.errors.slug)) dlg.showModal(); });
-  return view;
+  return openSheet;
 }
 
-async function meta() { try { store.meta = await loadMeta(); store.emit("meta"); } catch (e) { if (e.status === 401) location.href = "/login"; else toast(e.message); } }
+async function meta() { try { const [m, p] = await Promise.all([loadMeta(), loadPrivate().catch((e) => { if (e.status === 401) throw e; toast(e.message); return null; })]);
+  const cats = (p?.cats ?? []).filter((c) => !m.categories.some((x) => x.name === c.name)).map((c) => ({ name: c.name, dir: "", slug: c.slug, count: p.posts.filter((x) => x.category === c.name).length, permalink: null, private: true, group: PRIVATE }));
+  store.meta = { ...m, categories: [...m.categories, ...cats] }; store.emit("meta"); } catch (e) { if (e.status === 401) location.href = "/login"; else toast(e.message); } }
+// 비공개 글 화면에서 넘어온 경우: 새 비공개 글, 고치기, 공개로 전환
+const TYPE = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+async function start(what, arg) {
+  if (what === "new") { await store.fresh(); store.draft.private = true; if (store.meta.categories.some((c) => c.name === arg)) store.draft.category = arg; store.emit("replace"); return; }
+  const priv = await loadPrivate(), p = priv.posts.find((x) => x.file === arg); if (!p) throw new Error("없는 비공개 글입니다");
+  const mine = (await store.list()).find((d) => d.origin?.file === p.file && d.origin.oid === p.oid); // 고치던 것이 있으면 이어서
+  if (mine) await store.open(mine); else {
+    const images = {}, names = refs(p.body).filter((n) => priv.images.has(n)); let body = p.body;
+    await Promise.all(names.map(async (n) => { const key = id(), sha = priv.images.get(n), type = TYPE[n.split(".").pop()]; images[key] = { type, sha, base64: await toBase64(await (await api(`/drafts/blob/${sha}`)).blob()) }; body = body.replaceAll(`/assets/images/${n}`, `/assets/images/tmp-${key}.${type.split("/")[1]}`); }));
+    store.reset({ ...blank(), title: p.title, body, category: p.category, tags: p.tags, toc: p.toc, math: p.math, slug: p.slug.startsWith("note-") ? "" : p.slug, slugTouched: !p.slug.startsWith("note-"), images, origin: { file: p.file, oid: p.oid, date: p.date, slug: p.slug, permalink: p.permalink, category: p.category } });
+  }
+  if (what === "open") { store.set(store.category()?.private ? { category: "", newCategory: null } : {}); store.set({ private: false }); await openSheet(); }
+}
 addEventListener("published", meta);
 await meta();
 await store.load().catch(() => {});
-mount();
+const todo = location.hash.match(/^#(edit|open|new)=(.*)$/), openSheet = mount();
+if (todo) { history.replaceState(null, "", "/"); await start(todo[1], decodeURIComponent(todo[2])).catch((e) => toast(e.message)); }
 startSync();
 addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); store.save().then(sync); } });

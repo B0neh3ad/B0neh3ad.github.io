@@ -4,6 +4,7 @@ export const fail = (code, message) => Object.assign(new Error(message), { code 
 const ID = /^[a-z0-9]{4,16}$/, SHA = /^[0-9a-f]{40}$/, IMG = /^tmp-[a-z0-9]+\.(png|jpeg|gif|webp)$/;
 const POST = /^_posts\/([\w-]+)\/(\d{4}-\d\d-\d\d)-([a-z0-9]+(?:[-+][a-z0-9]+)*)\.md$/, POST_IMG = /^assets\/images\/([a-z0-9-]+\.(?:png|jpg|gif|webp))$/;
 const EDITABLE = /^(_posts\/[\w-]+\/[^/]+\.md|_pages\/categories\/category-[a-z0-9-]+\.md|_data\/navigation\.yml)$/;
+const REMOVABLE = /^assets\/images\/[\w.-]+\.(png|jpe?g|gif|webp)$/, PRIVATE = /^private\/(posts\/\d{4}-\d\d-\d\d-[^/]+\.md|categories\.json)$/, PRIVATE_IMG = /^private\/images\/[\w.-]+\.(png|jpe?g|gif|webp)$/;
 const blobSha = async (text) => {
   const b = new TextEncoder().encode(text), head = new TextEncoder().encode(`blob ${b.length}\0`), all = new Uint8Array(head.length + b.length);
   all.set(head); all.set(b, head.length);
@@ -54,6 +55,10 @@ export function github({ request, blogRepo, draftsRepo }) {
     return { ref: r.ref, files, sha: files.find((f) => f.name === "index.md")?.oid ?? null };
   };
 
+  const privateTree = () => graphql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){isPrivate ${HEAD} cats:object(expression:"main:private/categories.json"){oid} posts:object(expression:"main:private/posts"){... on Tree{entries{name oid}}} images:object(expression:"main:private/images"){... on Tree{entries{name oid}}}}}`, split(draftsRepo));
+  const listFiles = (r) => new Map([...(r.cats ? [["private/categories.json", r.cats.oid]] : []), ...["posts", "images"].flatMap((k) => (r[k]?.entries ?? []).map((f) => [`private/${k}/${f.name}`, f.oid]))]);
+  const privateFiles = async () => listFiles(await privateTree());
+
   return {
     // 응답을 해석하지 않고 브라우저로 흘려보낸다: 무료 플랜의 CPU 10ms를 아끼고, 해석은 client/remote.js가 한다
     posts: () => gql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){nav:object(expression:"main:${NAV}"){... on Blob{text}} object(expression:"main:_posts"){... on Tree{entries{name object{... on Tree{entries{name object{... on Blob{text}}}}}}}}}}`, split(blogRepo)),
@@ -88,15 +93,35 @@ export function github({ request, blogRepo, draftsRepo }) {
       return {};
     }),
 
-    categories: () => gql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${HEAD} nav:object(expression:"main:${NAV}"){... on Blob{text}} pages:object(expression:"main:_pages/categories"){... on Tree{entries{name object{... on Blob{text}}}}} object(expression:"main:_posts"){... on Tree{entries{name object{... on Tree{entries{name object{... on Blob{text}}}}}}}}}}`, split(blogRepo)),
+    private: () => gql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){isPrivate ${HEAD} cats:object(expression:"main:private/categories.json"){... on Blob{oid text}} posts:object(expression:"main:private/posts"){... on Tree{entries{name oid object{... on Blob{text}}}}} images:object(expression:"main:private/images"){... on Tree{entries{name oid}}}}}`, split(draftsRepo)),
+    blogImage: (sha) => { if (!SHA.test(sha)) throw fail(400, "잘못된 파일"); return raw("GET", `/repos/${blogRepo}/git/blobs/${sha}`, undefined, "application/vnd.github.raw+json"); },
+    // files: [{ path, text | sha | null }], expect: { path: 브라우저가 본 버전 }
+    savePrivate: ({ files, expect, message }) => retry(async () => {
+      const ok = (f) => f && typeof f.path === "string" && (f.text === null ? PRIVATE.test(f.path) || PRIVATE_IMG.test(f.path) : PRIVATE.test(f.path) ? typeof f.text === "string" && f.text : PRIVATE_IMG.test(f.path) && SHA.test(f.sha));
+      if (!Array.isArray(files) || !files.length || !files.every(ok) || !expect || new Set(files.map((f) => f.path)).size !== files.length) throw fail(400, "잘못된 요청입니다");
+      const r = await privateTree(); secret(r);
+      const now = listFiles(r), tree = [];
+      for (const f of files) {
+        const cur = now.get(f.path) ?? null, want = f.text === null ? null : f.sha ?? await blobSha(f.text);
+        if (cur === want) continue; // 이미 그 상태다(다시 시도한 경우)
+        if (cur !== (expect[f.path] ?? null)) throw fail(409, "다른 곳에서 바뀐 비공개 글입니다");
+        tree.push(f.text ? { path: f.path, mode: "100644", type: "blob", content: f.text } : file(f.path, want));
+      }
+      if (tree.length) await commit(draftsRepo, r.ref, String(message || "Update private posts").slice(0, 200), tree);
+      return {};
+    }),
+    categories: () => gql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${HEAD} nav:object(expression:"main:${NAV}"){... on Blob{text}} pages:object(expression:"main:_pages/categories"){... on Tree{entries{name object{... on Blob{text}}}}} images:object(expression:"main:assets/images"){... on Tree{entries{name oid}}} object(expression:"main:_posts"){... on Tree{entries{name object{... on Tree{entries{name object{... on Blob{text}}}}}}}}}}`, split(blogRepo)),
     // 바뀔 파일은 브라우저가 계산한다(client/menu.js). 여기서는 정해진 곳만 쓰는지, 글이 사라지지 않는지, 그 사이 블로그가 바뀌지 않았는지 본다
     async saveCategories({ base, files }) {
-      if (typeof base !== "string" || !Array.isArray(files) || !files.length || !files.every((f) => f && typeof f.path === "string" && EDITABLE.test(f.path) && (f.text === null || (typeof f.text === "string" && f.text)))) throw fail(400, "잘못된 요청입니다");
+      if (typeof base !== "string" || !Array.isArray(files) || !files.length || !files.every((f) => f && typeof f.path === "string" && (f.text === null && REMOVABLE.test(f.path) || EDITABLE.test(f.path)) && (f.text === null || (typeof f.text === "string" && f.text)))) throw fail(400, "잘못된 요청입니다");
       const name = (f) => f.path.split("/").pop(), kept = new Set(files.filter((f) => f.text !== null && f.path.startsWith("_posts/")).map(name));
-      if (new Set(files.map((f) => f.path)).size !== files.length || files.some((f) => f.text === null && (f.path === NAV || (f.path.startsWith("_posts/") && !kept.has(name(f)))))) throw fail(400, "글이나 메뉴를 지우는 요청은 받지 않습니다");
+      if (new Set(files.map((f) => f.path)).size !== files.length || files.some((f) => f.text === null && f.path === NAV)) throw fail(400, "메뉴를 지우는 요청은 받지 않습니다");
+      // 글과 이미지는 비공개 저장소에 사본이 있을 때만 공개 저장소에서 지운다
+      const lost = files.filter((f) => f.text === null && (REMOVABLE.test(f.path) || (f.path.startsWith("_posts/") && !kept.has(name(f)))));
+      if (lost.length) { const have = await privateFiles(); if (!lost.every((f) => have.has(`private/${f.path.startsWith("_posts/") ? "posts" : "images"}/${name(f)}`))) throw fail(400, "사본이 없는 글은 지우지 않습니다"); }
       const stale = fail(409, "그 사이 블로그가 바뀌었습니다"), { ref } = await graphql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${HEAD}}}`, split(blogRepo));
       if (ref.target.oid !== base) throw stale;
-      try { return { commit: await commit(blogRepo, ref, "Edit categories", files.map((f) => (f.text === null ? file(f.path, null) : { path: f.path, mode: "100644", type: "blob", content: f.text }))) }; } catch (e) { throw e.moved ? stale : e; }
+      try { return { commit: await commit(blogRepo, ref, files.some((f) => !f.path.startsWith("_posts/") && !REMOVABLE.test(f.path)) ? "Edit categories" : "Move post", files.map((f) => (f.text === null ? file(f.path, null) : { path: f.path, mode: "100644", type: "blob", content: f.text }))) }; } catch (e) { throw e.moved ? stale : e; }
     },
 
     publish: ({ path, text, title, images, category }) => retry(async () => {

@@ -24,7 +24,7 @@ const withMath = new Marked({ gfm: true, breaks: false, renderer, extensions: ma
 
 export const inlineTitle = (t) => DOMPurify.sanitize(plain.parseInline(t));
 
-export function renderInto(box, draft) {
+export function renderInto(box, draft, resolve = (src) => store.resolve(src)) {
   const md = draft.math ? withMath : plain;
   const tokens = md.lexer(draft.body);
   const frag = document.createDocumentFragment();
@@ -34,7 +34,7 @@ export function renderInto(box, draft) {
     if (t.type !== "space") {
       const tpl = document.createElement("template");
       tpl.innerHTML = DOMPurify.sanitize(md.parser(one));
-      for (const img of tpl.content.querySelectorAll("img")) img.src = store.resolve(img.getAttribute("src") ?? "");
+      for (const img of tpl.content.querySelectorAll("img")) img.src = resolve(img.getAttribute("src") ?? "");
       for (const a of tpl.content.querySelectorAll("a")) { const to = a.getAttribute("href") ?? ""; if (/^\/(?!\/)/.test(to)) a.href = BLOG + to; a.target = "_blank"; a.rel = "noopener"; }
       const first = tpl.content.firstElementChild;
       if (first) first.dataset.line = line;

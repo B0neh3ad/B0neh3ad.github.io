@@ -1,8 +1,9 @@
 import { store } from "./store.js";
-import { h } from "./ui.js";
+import { h, toast } from "./ui.js";
 import { pushCurrent, sync } from "./sync.js";
-import { api, upload, BLOG } from "./remote.js";
-import { buildFile } from "./post-format.js";
+import { api, upload, BLOG, loadPrivate, savePrivate } from "./remote.js";
+import { postFile, imageFile, removal, ownImages, refs, catsText, CATS } from "./private.js";
+import { buildFile, today, SLUG } from "./post-format.js";
 import { pagePath } from "./category.js";
 
 // GitHub Pages가 새 글을 올릴 때까지 기다린다. 보통 1분 안팎이다
@@ -12,6 +13,19 @@ async function live(url, open) {
     await new Promise((r) => setTimeout(r, 5000));
   }
   return false;
+}
+
+// 비공개 저장소에 글, 이미지, 새 비공개 카테고리를 커밋 하나로 저장한다
+async function keep(d) {
+  const priv = await loadPrivate(), o = d.origin, old = o && priv.posts.find((p) => p.file === o.file), slug = o?.slug ?? (SLUG.test(d.slug) ? d.slug : `note-${d.id}`);
+  let file = o?.file ?? `${today()}-${slug}.md`; for (let i = 2; !o && priv.posts.some((p) => p.file === file); i++) file = `${today()}-${slug}-${i}.md`;
+  const mine = old ? ownImages(old, priv.posts) : [], taken = new Set([...priv.images.keys()].filter((n) => !mine.includes(n)));
+  const f = buildFile({ ...d, slug }, store.meta, taken), files = [{ path: postFile(file), text: f.text }];
+  for (const i of f.images) files.push({ path: imageFile(i.path.split("/").pop()), sha: i.sha ?? await upload("drafts", i.base64) });
+  const now = refs(f.text); for (const n of mine) if (!now.includes(n) && priv.images.has(n)) files.push({ path: imageFile(n), text: null });
+  if (f.newCategory && !priv.cats.some((c) => c.name === f.newCategory.name)) files.push({ path: CATS, text: catsText([...priv.cats, f.newCategory]) });
+  await savePrivate(files, priv, `Save private post: ${d.title.trim()}`, { [postFile(file)]: old ? o.oid : null });
+  return file;
 }
 
 let busy = false;
@@ -24,6 +38,7 @@ export async function publish() {
     return;
   }
   busy = true;
+  const secret = store.isPrivate(), origin = store.draft.origin;
   await store.save();
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
   const box = h("div", { class: "dlg__in result" }), dlg = h("dialog", { class: "dlg", "aria-label": "발행" }, box);
@@ -36,14 +51,22 @@ export async function publish() {
   const pushed = pushCurrent(); // 목록에서 지우기 전에 마지막 내용을 초안 저장소 기록에 남긴다
   let status = 0, r = {}, f;
   try {
+    if (secret) { r = { file: await keep(store.draft) }; status = 200; } else {
     f = buildFile(store.draft, store.meta);
     const images = [];
     for (const i of f.images) images.push({ path: i.path, sha: await upload("blog", i.base64) });
-    r = await (await api("/posts", { path: f.path, text: f.text, title: store.draft.title, images, category: f.newCategory })).json(); status = 201;
+    r = await (await api("/posts", { path: f.path, text: f.text, title: store.draft.title, images, category: f.newCategory })).json(); status = 201; }
   } catch (e) { status = e.status ?? 0; r = { error: e.message }; }
   busy = false;
 
+  if (status === 200) {
+    const title = store.draft.title; await pushed; await store.remove(store.draft.id); sync(); dispatchEvent(new Event("published")); dlg.oncancel = null;
+    box.replaceChildren(h("h2", {}, "비공개로 저장했습니다"), h("p", { class: "result__title" }, title), h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: () => dlg.close() }, "새 글"), h("a", { class: "btn btn--main", href: `/private?p=${encodeURIComponent(r.file)}` }, "글 보기")));
+    box.querySelector(".btn--main").focus(); return;
+  }
   if (status === 201) {
+    // 공개된 뒤에 비공개 사본을 지운다
+    if (origin) await loadPrivate().then((p) => { const x = p.posts.find((y) => y.file === origin.file); return x && savePrivate(removal(x, p), p, `Publish: ${x.title}`); }).catch(() => toast("비공개 글 목록에 사본이 남아 있습니다"));
     const title = store.draft.title;
     await pushed;
     await store.remove(store.draft.id);
@@ -62,7 +85,7 @@ export async function publish() {
   }
   const expired = status === 401;
   box.replaceChildren(
-    h("h2", {}, expired ? "로그인이 만료됐습니다" : "발행하지 못했습니다"),
+    h("h2", {}, expired ? "로그인이 만료됐습니다" : secret ? "저장하지 못했습니다" : "발행하지 못했습니다"),
     h("p", {}, expired ? "쓰던 글은 임시저장돼 있습니다. 다시 로그인하면 이어서 쓸 수 있습니다." : r.error), r.detail && h("pre", {}, r.detail),
     h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: () => dlg.close() }, "닫기"), expired ? h("a", { class: "btn btn--main", href: "/auth/login" }, "로그인") : h("button", { type: "button", class: "btn btn--main", onclick: () => { dlg.close(); publish(); } }, "다시 시도")));
 }

@@ -57,7 +57,16 @@ const toggle = (key, label) => { const i = h("input", { type: "checkbox", onchan
 export const tocToggle = () => toggle("toc", "글 목차 표시");
 export const mathToggle = () => toggle("math", "수식($…$) 사용");
 
-export const publishButton = (label = "발행") => h("button", { type: "button", class: "btn btn--main", onclick: () => { if (commitPickers()) publish(); } }, label);
+export function publishButton() {
+  const b = h("button", { type: "button", class: "btn btn--main", onclick: () => { if (commitPickers()) publish(); } });
+  store.on(() => { b.textContent = store.isPrivate() ? "비공개로 저장" : store.draft.origin ? "블로그에 공개" : "발행하기"; });
+  return b;
+}
+export function visibility() {
+  const mk = (v, label, ic) => h("button", { type: "button", onclick: () => store.set({ private: v }) }, ic && icon(ic), label), pub = mk(false, "전체 공개"), me = mk(true, "나만 보기", "lock");
+  store.on(() => { const p = store.isPrivate(); pub.setAttribute("aria-pressed", String(!p)); me.setAttribute("aria-pressed", String(p)); pub.disabled = Boolean(store.category()?.private); pub.title = pub.disabled ? "비공개 카테고리의 글입니다" : ""; });
+  return h("div", { class: "seg", role: "group", "aria-label": "공개 범위" }, pub, me);
+}
 export function saveStatus() {
   const s = h("span", { class: "status", role: "status" });
   store.on(() => { s.textContent = store.savedAt === -1 ? "저장하지 못했습니다" : store.dirty || !store.savedAt ? "" : syncState.running ? "GitHub에 저장하는 중" : isSynced(store.draft) ? `${clock(store.savedAt)} GitHub에 저장됨` : `${clock(store.savedAt)} 이 기기에 저장됨`;
@@ -67,7 +76,7 @@ export function saveStatus() {
 }
 export function fileInfo() {
   const more = h("div", {}), p = h("code", { class: "file__path" }), pre = h("pre", {});
-  store.on(() => { const c = store.category(); p.textContent = postPath(store.draft, c) ?? "_posts/…"; pre.textContent = frontMatter(store.draft, c); more.replaceChildren(...(c?.isNew ? [h("p", {}, h("code", {}, pagePath(store.draft.newCategory))), h("p", {}, h("code", {}, "_data/navigation.yml"))] : [])); });
+  store.on(() => { const c = store.category(); p.textContent = store.isPrivate() ? "비공개 저장소" : postPath(store.draft, c) ?? "_posts/…"; pre.textContent = frontMatter(store.draft, c); more.replaceChildren(...(c?.isNew && !c.private ? [h("p", {}, h("code", {}, pagePath(store.draft.newCategory))), h("p", {}, h("code", {}, "_data/navigation.yml"))] : [])); });
   return h("details", { class: "file" }, h("summary", {}, p), pre, more);
 }
 

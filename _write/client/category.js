@@ -31,7 +31,7 @@ export function addToMenu(text, { name, slug, group }) {
 export const pagePath = (c) => `_pages/categories/category-${c.slug}.md`;
 export const pageText = (c) => `---\ntitle: ${JSON.stringify(c.name)}\npermalink: /categories/${c.slug}/\nlayout: category\nauthor_profile: true\ntaxonomy: ${JSON.stringify(c.name)}\n---\n`;
 // 이름만으로 글 주소가 정해지지 않으면(한글, 빈칸, 기호) 글마다 주소 규칙을 적는다. Git & Github와 같은 방식
-export const asCategory = (c) => ({ name: c.name, dir: c.slug, count: 0, permalink: c.slug === c.name.toLowerCase() ? null : `/${c.slug}/:title/`, isNew: true, group: c.group });
+export const asCategory = (c) => (c.private ? { name: c.name, dir: "", count: 0, permalink: null, isNew: true, private: true, group: c.group } : { name: c.name, dir: c.slug, count: 0, permalink: c.slug === c.name.toLowerCase() ? null : `/${c.slug}/:title/`, isNew: true, group: c.group });
 
 // group === name 이면 묶음 없이 메뉴에 바로 놓인다 (AI, etc와 같은 모양)
 export function checkCategory(c, { categories, groups }) {

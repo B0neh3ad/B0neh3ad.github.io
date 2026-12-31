@@ -3,7 +3,7 @@ import { seal, unseal, rand, sha256 } from "./session.js";
 import { github, fail } from "./github.js";
 import { SECURITY } from "./security.mjs";
 
-const HOURS8 = 8 * 3600, SID = "__Host-write", OAUTH = "__Host-write-oauth", MAX = 40 << 20;
+const HOURS8 = 8 * 3600, SID = "__Host-write", OAUTH = "__Host-write-oauth", MAX = 40 << 20, PAGES = ["/categories", "/private"];
 const cookies = (req) => Object.fromEntries((req.headers.get("cookie") ?? "").split(/;\s*/).map((c) => { const i = c.indexOf("="); return [c.slice(0, i), c.slice(i + 1)]; }));
 const cookie = (k, v, age) => `${k}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${age}`;
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
@@ -25,7 +25,7 @@ async function auth(req, env, ctx, url, me) {
   if (url.pathname === "/auth/login" && req.method === "GET") {
     const state = rand(), verifier = rand();
     const q = new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, redirect_uri: back, state, scope: "offline_access", allow_signup: "false", code_challenge: await sha256(verifier), code_challenge_method: "S256" });
-    return go(`${gh.web}/login/oauth/authorize?${q}`, cookie(OAUTH, await seal(env.SESSION_SECRET, "oauth", { state, verifier, next: url.searchParams.get("next") === "categories" ? "/categories" : "/" }, 600), 600));
+    return go(`${gh.web}/login/oauth/authorize?${q}`, cookie(OAUTH, await seal(env.SESSION_SECRET, "oauth", { state, verifier, next: PAGES.find((x) => x === `/${url.searchParams.get("next")}`) ?? "/" }, 600), 600));
   }
   if (url.pathname === "/auth/callback" && req.method === "GET") {
     const clear = cookie(OAUTH, "", 0), st = await unseal(env.SESSION_SECRET, "oauth", cookies(req)[OAUTH] ?? ""), code = url.searchParams.get("code");
@@ -64,10 +64,13 @@ async function api(req, env, url, me) {
   try {
     if (get && p === "/api/posts") return relay(await repo.posts(), "application/json");
     if (get && p === "/api/categories") return relay(await repo.categories(), "application/json");
+    if (get && p === "/api/private") return relay(await repo.private(), "application/json");
+    if (get && (m = p.match(/^\/api\/blog\/blob\/(\w+)$/))) return relay(await repo.blogImage(m[1]), "application/octet-stream");
     if (get && p === "/api/drafts") return relay(await repo.drafts(), "application/json");
     if (get && (m = p.match(/^\/api\/drafts\/blob\/(\w+)$/))) return relay(await repo.draftBlob(m[1]), "application/octet-stream");
     if (req.method !== "POST") return json({}, 404);
     if ((m = p.match(/^\/api\/upload\/(drafts|blog)$/))) return relay(await repo.upload(m[1], await read(req)), "application/json");
+    if (p === "/api/private") return json(await repo.savePrivate(await parse(req)));
     if (p === "/api/categories") return json(await repo.saveCategories(await parse(req)));
     if (p === "/api/posts") return json(await repo.publish(await parse(req)), 201);
     if ((m = p.match(/^\/api\/drafts\/([a-z0-9]+)(\/delete)?$/))) return json(await (m[2] ? repo.removeDraft : repo.saveDraft)(m[1], await parse(req)));
@@ -90,7 +93,7 @@ export default {
     if (url.pathname.startsWith("/auth/")) res = await auth(req, env, ctx, url, me);
     else if (url.pathname.startsWith("/api/")) res = await api(req, env, url, me);
     else if (url.pathname === "/") res = me ? await env.ASSETS.fetch(req) : go("/login");
-    else if (url.pathname === "/categories") res = me ? await env.ASSETS.fetch(req) : go("/login?next=categories");
+    else if (PAGES.includes(url.pathname)) res = me ? await env.ASSETS.fetch(req) : go(`/login?next=${url.pathname.slice(1)}`);
     else return env.ASSETS.fetch(req);
     res = new Response(res.body, res);
     res.headers.set("cache-control", "no-store");

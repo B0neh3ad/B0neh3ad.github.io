@@ -53,6 +53,7 @@ layout: default
           {%- assign d_mod = page.last_modified_at | date: "%Y%m%d" -%}
           {%- if d_mod != d_pub -%}<p class="rd-updated">마지막 수정 {{ page.last_modified_at | date: "%Y.%m.%d" }}</p>{%- endif -%}
         {%- endif -%}
+        {%- if site.write_url -%}<p class="rd-article__own"><a class="rd-article__hide" href="{{ site.write_url }}/private?hide={{ page.path | url_encode }}" rel="nofollow" data-write><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 11V8a4.500 4.500 0 0 1 9 0v3M5.500 11h13v9h-13z"/></svg>비공개로 전환</a></p>{%- endif -%}
         {%- if page.previous or page.next -%}
           <nav class="rd-prevnext" aria-label="이전 글과 다음 글">
             {%- if page.previous -%}<a class="rd-prevnext__prev" href="{{ page.previous.url | relative_url }}"><small>이전 글</small>{{ page.previous.title | markdownify | strip_html | strip }}</a>{%- else -%}<span></span>{%- endif -%}

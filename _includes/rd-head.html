@@ -16,6 +16,14 @@
       var saved = localStorage.getItem("rd-theme");
       if (saved === "light" || saved === "dark") root.dataset.theme = saved;
     } catch (e) {}
+    {%- if site.write_url %}
+    // the write page sends the owner back with #write=in / #write=out. Display hint only: the write server checks permission itself
+    try {
+      var w = location.hash.match(/^#write=(in|out)$/);
+      if (w) { w[1] === "in" ? localStorage.setItem("rd-owner", "1") : localStorage.removeItem("rd-owner"); history.replaceState(null, "", location.pathname + location.search); }
+      if (localStorage.getItem("rd-owner") === "1") root.classList.add("rd-owner");
+    } catch (e) {}
+    {%- endif %}
     {%- if rd_design == "daylight" %}
     var forced = new URLSearchParams(location.search).get("time");
     var h = new Date().getHours();

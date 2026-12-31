@@ -16,6 +16,10 @@
       });
     });
     mq.addEventListener("change", syncGiscus);
+    // the write page lives on another address, so hand over the chosen theme in the link
+    document.querySelectorAll("[data-write]").forEach(function (a) {
+      a.addEventListener("click", function () { a.hash = "theme=" + (root.dataset.theme || "auto"); });
+    });
 
     // side TOC: highlight the section currently being read
     var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.rd-toc-side a[href^="#"]'));

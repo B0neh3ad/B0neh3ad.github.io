@@ -43,6 +43,7 @@ meta_description         : "공부&개발 기록 블로그입니다" # descripti
 description              : "이해하고, 생각하고, 작성하기"
 url                      : "https://B0neh3ad.github.io"
 baseurl                  : # the subpath of your site, e.g. "/blog"
+write_url                : "https://write.b0neh3ad-blog.workers.dev" # 글쓰기 페이지 주소 (_write). 비워 두면 글쓰기 버튼이 나오지 않는다
 repository               : "B0neh3ad/blog-comments" # GitHub username/repo-name e.g. "mmistakes/minimal-mistakes"
 teaser                   : # "/assets/images/profile_bonobono.jpg"
 logo                     : "/assets/images/favicon.ico"

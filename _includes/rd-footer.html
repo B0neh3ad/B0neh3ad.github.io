@@ -4,4 +4,5 @@
     {%- if link.url -%}<a href="{{ link.url }}" rel="nofollow noopener noreferrer">{{ link.label }}</a>{%- endif -%}
   {%- endfor -%}
   {%- unless site.atom_feed.hide -%}<a href="{% if site.atom_feed.path %}{{ site.atom_feed.path }}{% else %}{{ '/feed.xml' | relative_url }}{% endif %}">RSS</a>{%- endunless -%}
+  {%- if site.write_url -%}<a class="rd-footer__write" href="{{ site.write_url }}" rel="nofollow" data-write><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19 4 20zM14.5 6l3.5 3.5"/></svg>글쓰기</a><a class="rd-footer__logout" href="{{ site.write_url }}/logout" rel="nofollow">로그아웃</a>{%- endif -%}
 </footer>

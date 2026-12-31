@@ -19,6 +19,7 @@
   {%- endcapture -%}
   {%- if include.bar_title -%}<p class="rd-bar-title" aria-hidden="true">{{ include.bar_title | markdownify | strip_html | strip }}</p>{%- endif %}
   <nav class="rd-nav" aria-label="주요 메뉴">{{ main_links }}</nav>
+  {% if site.write_url %}<a class="rd-write" href="{{ site.write_url }}" data-write><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19 4 20zM14.5 6l3.5 3.5"/></svg>글쓰기</a>{% endif %}
   <button class="rd-theme" type="button" aria-label="라이트/다크 모드 전환">
     <svg class="rd-theme__sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
     <svg class="rd-theme__moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z"/></svg>

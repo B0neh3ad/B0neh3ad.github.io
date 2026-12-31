@@ -1,0 +1,3 @@
+{%- comment -%} Sets `cslug`: the category's address in _data/navigation.yml, or the slugified name. {%- endcomment -%}
+{%- assign cslug = include.name | slugify -%}
+{%- for g in site.data.navigation.categories -%}{%- for c in g.children -%}{%- if c.title == include.name -%}{%- assign cslug = c.url | split: "/" | last -%}{%- endif -%}{%- endfor -%}{%- endfor -%}

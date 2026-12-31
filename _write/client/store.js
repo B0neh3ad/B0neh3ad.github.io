@@ -1,5 +1,5 @@
 // 초안 상태 + 이 브라우저(IndexedDB)에 자동 저장. 기기 사이 동기화는 sync.js가 맡는다.
-import { autoSlug, validate, IMAGE_TYPES } from "./post-format.js";
+import { autoSlug, validate, findCategory, IMAGE_TYPES } from "./post-format.js";
 import { BLOG, toBase64 } from "./remote.js";
 import { prepareImage } from "./image.js";
 
@@ -15,11 +15,11 @@ export const tx = async (mode, fn) => {
 };
 
 export const id = () => Math.random().toString(36).slice(2, 10);
-const blank = () => ({ id: id(), title: "", body: "", category: "", tags: [], slug: "", slugTouched: false, toc: false, math: false, images: {}, updated: 0 });
+const blank = () => ({ id: id(), title: "", body: "", category: "", newCategory: null, tags: [], slug: "", slugTouched: false, toc: false, math: false, images: {}, updated: 0 });
 export const isEmpty = (d) => !d.title.trim() && !d.body.trim();
 
 export const store = {
-  draft: blank(), meta: { categories: [], tags: [], slugs: [] }, errors: {}, savedAt: 0, dirty: false,
+  draft: blank(), meta: { groups: [], categories: [], tags: [], slugs: [] }, errors: {}, savedAt: 0, dirty: false,
   subs: new Set(), timer: 0,
 
   on(fn) { this.subs.add(fn); fn("init"); },
@@ -67,7 +67,7 @@ export const store = {
     this.emit("saved");
   },
   check() { this.errors = validate(this.draft, this.meta); this.emit("errors"); return Object.keys(this.errors).length === 0; },
-  category() { return this.meta.categories.find((c) => c.name === this.draft.category); },
+  category() { return findCategory(this.draft, this.meta); },
 
   async addImage(file) {
     if (!IMAGE_TYPES.includes(file.type)) throw new Error("PNG, JPG, GIF, WebP 이미지만 넣을 수 있습니다");

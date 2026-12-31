@@ -9,7 +9,7 @@ layout: archive
 {%- for i in (1..cat_max) reversed -%}
   {%- for category in site.categories -%}
     {%- if category[1].size == i -%}
-      {%- assign cslug = category[0] | slugify -%}
+      {%- assign cname = category[0] -%}{%- include rd-cat-slug.html name=cname -%}
       <section class="rd-group" id="{{ cslug }}">
         <h2 class="rd-group__title"><a href="{{ '/categories/' | append: cslug | append: '/' | relative_url }}">{{ category[0] }}</a><span>{{ i }}</span></h2>
         <ol class="rd-list">

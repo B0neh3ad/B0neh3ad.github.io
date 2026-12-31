@@ -3,6 +3,7 @@ import { h } from "./ui.js";
 import { pushCurrent, sync } from "./sync.js";
 import { api, upload, BLOG } from "./remote.js";
 import { buildFile } from "./post-format.js";
+import { pagePath } from "./category.js";
 
 // GitHub Pages가 새 글을 올릴 때까지 기다린다. 보통 1분 안팎이다
 async function live(url, open) {
@@ -17,7 +18,7 @@ let busy = false;
 export async function publish() {
   if (busy) return;
   if (!store.check()) {
-    const el = document.querySelector("dialog[open] .is-error, .is-error");
+    const el = document.querySelector("dialog[open] .is-error") ?? document.querySelector(".is-error");
     (el?.querySelector?.("input") ?? el)?.focus?.();
     dispatchEvent(new CustomEvent("publish-blocked"));
     return;
@@ -38,7 +39,7 @@ export async function publish() {
     f = buildFile(store.draft, store.meta);
     const images = [];
     for (const i of f.images) images.push({ path: i.path, sha: await upload("blog", i.base64) });
-    r = await (await api("/posts", { path: f.path, text: f.text, title: store.draft.title, images })).json(); status = 201;
+    r = await (await api("/posts", { path: f.path, text: f.text, title: store.draft.title, images, category: f.newCategory })).json(); status = 201;
   } catch (e) { status = e.status ?? 0; r = { error: e.message }; }
   busy = false;
 
@@ -52,7 +53,7 @@ export async function publish() {
     dlg.oncancel = null;
     box.replaceChildren(
       h("h2", {}, "발행했습니다"), h("p", { class: "result__title" }, title), note,
-      h("dl", {}, h("dt", {}, "파일"), h("dd", {}, [f.path, ...f.images.map((i) => i.path)].map((p) => h("code", {}, p))), h("dt", {}, "커밋"), h("dd", {}, h("code", {}, r.commit.slice(0, 7)))),
+      h("dl", {}, f.newCategory && [h("dt", {}, "새 카테고리"), h("dd", {}, f.newCategory.name)], h("dt", {}, "파일"), h("dd", {}, [f.path, ...f.images.map((i) => i.path), ...(f.newCategory ? [pagePath(f.newCategory), "_data/navigation.yml"] : [])].map((p) => h("code", {}, p))), h("dt", {}, "커밋"), h("dd", {}, h("code", {}, r.commit.slice(0, 7)))),
       h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: () => dlg.close() }, "새 글"), view));
     box.querySelector("button").focus();
     if (await live(url, () => dlg.isConnected)) { note.textContent = "블로그에 올라갔습니다."; view.hidden = false; view.focus(); }

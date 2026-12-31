@@ -1,0 +1,11 @@
+import assert from "node:assert/strict"; import { readFileSync } from "node:fs";
+import { readGroups, addToMenu, checkCategory, pageText } from "../client/category.js";
+const nav = readFileSync(new URL("../../_data/navigation.yml", import.meta.url), "utf8"), g = readGroups(nav);
+assert.deepEqual(g.map((x) => [x.title, x.children.map((c) => c.slug).join()]), [["Web & App Development", "frontend,backend,android,git-github,github-pages"], ["AI", "ai"], ["Algorithm", "boj"], ["etc", "etc"]]);
+const added = (c) => { const t = addToMenu(nav, c), a = nav.split("\n"), rest = t.split("\n"); for (const l of a) { const i = rest.indexOf(l); assert.ok(i >= 0); rest.splice(i, 1); } return [t, rest]; };
+let [t, d] = added({ name: "DevOps", slug: "devops", group: "Web & App Development" }); assert.equal(d.length, 2); assert.equal(readGroups(t)[0].children.at(-1).name, "DevOps");
+[t, d] = added({ name: "독서: 기록", slug: "reading", group: "독서: 기록" }); assert.deepEqual(readGroups(t).at(-1), { title: "독서: 기록", children: [{ name: "독서: 기록", slug: "reading" }] }); assert.ok(t.indexOf("독서") < t.indexOf("# Portfolio"));
+t = addToMenu(t, { name: "x", slug: "x", group: "독서: 기록" }); assert.equal(readGroups(t).at(-1).children.length, 2); assert.equal(readGroups(t).length, 5);
+const m = { groups: g, categories: [{ name: "AI", dir: "AI", slug: "ai" }] }, bad = (c) => Object.keys(checkCategory(c, m)).join();
+assert.equal(bad({ name: "ai", slug: "ai", group: "etc" }), "name,slug"); assert.equal(bad({ name: "독서", slug: "", group: "독서" }), "slug"); assert.equal(bad({ name: 'a"b', slug: "tags", group: "" }), "name,slug,group"); assert.equal(bad({ name: "Algorithm", slug: "algorithm", group: "Algorithm" }), "group"); assert.equal(bad({ name: "독서", slug: "reading", group: "독서" }), "");
+console.log("카테고리 규칙 통과");

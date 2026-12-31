@@ -1,8 +1,10 @@
 // 제목·카테고리·태그·주소 등 입력 요소.
 import { store } from "./store.js";
 import { postUrl, postPath, frontMatter } from "./post-format.js";
+import { pagePath } from "./category.js";
 import { h, icon, clock } from "./ui.js";
 import { publish } from "./publish.js";
+import { commitPickers } from "./picker.js";
 import { sync, syncState, isSynced } from "./sync.js";
 
 export const err = (key) => { const p = h("p", { class: "err", role: "alert" }); store.on(() => { p.textContent = store.errors[key] ?? ""; p.hidden = !p.textContent; }); return p; };
@@ -17,14 +19,6 @@ export function titleField(onEnter) {
   addEventListener("resize", fit); document.fonts?.ready.then(fit);
   flag(t, "title");
   return t;
-}
-export function categoryChips() {
-  const box = h("div", { class: "f-chips", role: "radiogroup", "aria-label": "카테고리" });
-  store.on((w) => {
-    if (w === "init" || !box.children.length) box.replaceChildren(...store.meta.categories.map((c) => h("label", {}, h("input", { type: "radio", name: "cat", value: c.name, onchange: () => store.set({ category: c.name }) }), h("span", {}, c.name))));
-    for (const i of box.querySelectorAll("input")) i.checked = i.value === store.draft.category;
-  });
-  return box;
 }
 export function tagField() {
   const listId = "tag-list", chips = h("span", { class: "f-tags__chips" }), dl = h("datalist", { id: listId });
@@ -63,7 +57,7 @@ const toggle = (key, label) => { const i = h("input", { type: "checkbox", onchan
 export const tocToggle = () => toggle("toc", "글 목차 표시");
 export const mathToggle = () => toggle("math", "수식($…$) 사용");
 
-export const publishButton = (label = "발행") => h("button", { type: "button", class: "btn btn--main", onclick: publish }, label);
+export const publishButton = (label = "발행") => h("button", { type: "button", class: "btn btn--main", onclick: () => { if (commitPickers()) publish(); } }, label);
 export function saveStatus() {
   const s = h("span", { class: "status", role: "status" });
   store.on(() => { s.textContent = store.savedAt === -1 ? "저장하지 못했습니다" : store.dirty || !store.savedAt ? "" : syncState.running ? "GitHub에 저장하는 중" : isSynced(store.draft) ? `${clock(store.savedAt)} GitHub에 저장됨` : `${clock(store.savedAt)} 이 기기에 저장됨`;
@@ -72,9 +66,9 @@ export function saveStatus() {
   return s;
 }
 export function fileInfo() {
-  const p = h("code", { class: "file__path" }), pre = h("pre", {});
-  store.on(() => { const c = store.category(); p.textContent = postPath(store.draft, c) ?? "_posts/…"; pre.textContent = frontMatter(store.draft, c); });
-  return h("details", { class: "file" }, h("summary", {}, p), pre);
+  const more = h("div", {}), p = h("code", { class: "file__path" }), pre = h("pre", {});
+  store.on(() => { const c = store.category(); p.textContent = postPath(store.draft, c) ?? "_posts/…"; pre.textContent = frontMatter(store.draft, c); more.replaceChildren(...(c?.isNew ? [h("p", {}, h("code", {}, pagePath(store.draft.newCategory))), h("p", {}, h("code", {}, "_data/navigation.yml"))] : [])); });
+  return h("details", { class: "file" }, h("summary", {}, p), pre, more);
 }
 
 /* 임시저장 목록 */

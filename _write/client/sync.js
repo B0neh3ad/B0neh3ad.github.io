@@ -42,7 +42,7 @@ async function download(r, local) {
   const { sha, ...d } = r;
   return { ...d, images, sync: { sha, updated: r.updated } };
 }
-const same = (a, b) => ["title", "body", "category", "slug", "toc", "math"].every((k) => a[k] === b[k]) && a.tags.join("\n") === b.tags.join("\n");
+const same = (a, b) => ["title", "body", "category", "slug", "toc", "math"].every((k) => a[k] === b[k]) && a.tags.join("\n") === b.tags.join("\n") && JSON.stringify(a.newCategory ?? null) === JSON.stringify(b.newCategory ?? null);
 
 async function run() {
   const remote = await listDrafts();

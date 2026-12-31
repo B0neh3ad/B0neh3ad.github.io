@@ -1,4 +1,5 @@
 // GitHub 저장소 읽기·쓰기. 권한은 로그인한 사용자의 토큰이고, GitHub App이 설치된 두 저장소에만 닿는다.
+import { readGroups, addToMenu, pagePath, pageText, checkCategory } from "../client/category.js";
 export const fail = (code, message) => Object.assign(new Error(message), { code });
 const ID = /^[a-z0-9]{4,16}$/, SHA = /^[0-9a-f]{40}$/, IMG = /^tmp-[a-z0-9]+\.(png|jpeg|gif|webp)$/;
 const POST = /^_posts\/([\w-]+)\/(\d{4}-\d\d-\d\d)-([a-z0-9]+(?:[-+][a-z0-9]+)*)\.md$/, POST_IMG = /^assets\/images\/([a-z0-9-]+\.(?:png|jpg|gif|webp))$/;
@@ -29,7 +30,7 @@ export function github({ request, blogRepo, draftsRepo }) {
     if (!j.data.repository?.ref) throw new Error("repository not readable"); // 읽지 못한 것을 '없음'으로 착각하지 않는다
     return j.data.repository;
   };
-  const HEAD = `ref(qualifiedName:"refs/heads/main"){target{oid ... on Commit{tree{oid}}}}`;
+  const NAV = "_data/navigation.yml", HEAD = `ref(qualifiedName:"refs/heads/main"){target{oid ... on Commit{tree{oid}}}}`;
   const secret = (r) => { if (!r.isPrivate) throw fail(502, "초안 저장소가 공개 상태라 저장하지 않습니다"); };
 
   // 커밋 하나를 만든다. 그 사이 main이 움직였으면 GitHub이 ref 변경을 거부한다(강제로 덮어쓰지 않음).
@@ -54,7 +55,7 @@ export function github({ request, blogRepo, draftsRepo }) {
 
   return {
     // 응답을 해석하지 않고 브라우저로 흘려보낸다: 무료 플랜의 CPU 10ms를 아끼고, 해석은 client/remote.js가 한다
-    posts: () => gql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){object(expression:"main:_posts"){... on Tree{entries{name object{... on Tree{entries{name object{... on Blob{text}}}}}}}}}}`, split(blogRepo)),
+    posts: () => gql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){nav:object(expression:"main:${NAV}"){... on Blob{text}} object(expression:"main:_posts"){... on Tree{entries{name object{... on Tree{entries{name object{... on Blob{text}}}}}}}}}}`, split(blogRepo)),
     drafts: () => gql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){isPrivate ref(qualifiedName:"refs/heads/main"){target{... on Commit{tree{entries{name object{... on Tree{entries{name object{... on Tree{entries{name oid object{... on Blob{text isTruncated}}}}}}}}}}}}}}}`, split(draftsRepo)),
     draftBlob: (sha) => { if (!SHA.test(sha)) throw fail(400, "잘못된 파일"); return raw("GET", `/repos/${draftsRepo}/git/blobs/${sha}`, undefined, "application/vnd.github.raw+json"); },
     async upload(to, body) {
@@ -86,16 +87,25 @@ export function github({ request, blogRepo, draftsRepo }) {
       return {};
     }),
 
-    publish: ({ path, text, title, images }) => retry(async () => {
+    publish: ({ path, text, title, images, category }) => retry(async () => {
       const m = typeof path === "string" && path.match(POST);
       if (!m || typeof text !== "string" || !/^---\n[\s\S]+?\n---\n/.test(text) || typeof title !== "string" || !title.trim() || !Array.isArray(images)) throw fail(400, "글 형식이 올바르지 않습니다");
       if (!images.every((i) => POST_IMG.test(i.path) && SHA.test(i.sha))) throw fail(400, "잘못된 이미지");
-      const r = await graphql(`query($owner:String!,$name:String!,$dir:String!){repository(owner:$owner,name:$name){${HEAD} posts:object(expression:$dir){... on Tree{entries{name}}} images:object(expression:"main:assets/images"){... on Tree{entries{name}}}}}`, { ...split(blogRepo), dir: `main:_posts/${m[1]}` });
-      if (!r.posts || !r.images) throw fail(400, "없는 카테고리입니다");
-      if (r.posts.entries.some((e) => e.name.replace(/^\d{4}-\d\d-\d\d-/, "") === `${m[3]}.md`)) throw fail(409, "이미 있는 글의 주소입니다");
+      const r = await graphql(`query($owner:String!,$name:String!,$dir:String!,$page:String!){repository(owner:$owner,name:$name){${HEAD} nav:object(expression:"main:${NAV}"){... on Blob{text}} dirs:object(expression:"main:_posts"){... on Tree{entries{name}}} page:object(expression:$page){oid} posts:object(expression:$dir){... on Tree{entries{name}}} images:object(expression:"main:assets/images"){... on Tree{entries{name}}}}}`, { ...split(blogRepo), dir: `main:_posts/${m[1]}`, page: `main:${pagePath({ slug: m[1] })}` });
+      if (!r.images || !r.dirs || !r.nav?.text) throw new Error("blog not readable");
+      const extra = [], groups = readGroups(r.nav.text), names = groups.flatMap((g) => g.children);
+      if (category) { // 새 카테고리: 페이지와 메뉴를 글과 같은 커밋에 넣는다
+        const c = { name: category.name, slug: category.slug, group: category.group };
+        const known = [...names.map((x) => ({ ...x, dir: x.slug })), ...r.dirs.entries.map((x) => ({ name: x.name, dir: x.name }))];
+        const bad = Object.values(checkCategory(c, { groups, categories: known }))[0] ?? (r.page ? "이미 쓰고 있는 주소입니다" : null);
+        if (bad) throw fail(409, `새 카테고리: ${bad}`);
+        if (c.slug !== m[1]) throw fail(400, "글과 카테고리의 주소가 다릅니다");
+        extra.push([pagePath(c), pageText(c)], [NAV, addToMenu(r.nav.text, c)]);
+      } else if (!r.posts && !names.some((x) => x.slug === m[1])) throw fail(400, "없는 카테고리입니다");
+      if (r.posts?.entries.some((e) => e.name.replace(/^\d{4}-\d\d-\d\d-/, "") === `${m[3]}.md`)) throw fail(409, "이미 있는 글의 주소입니다");
       const taken = new Set(r.images.entries.map((e) => e.name));
       if (images.some((i) => taken.has(i.path.match(POST_IMG)[1]))) throw fail(409, "같은 이름의 이미지가 이미 있습니다. 주소를 바꿔 주세요");
-      const sha = await commit(blogRepo, r.ref, `Add post: ${title.trim()}`.slice(0, 200), [{ path, mode: "100644", type: "blob", content: text }, ...images.map((i) => file(i.path, i.sha))]);
+      const sha = await commit(blogRepo, r.ref, `Add post: ${title.trim()}`.slice(0, 200), [...[[path, text], ...extra].map(([path, content]) => ({ path, mode: "100644", type: "blob", content })), ...images.map((i) => file(i.path, i.sha))]);
       return { commit: sha };
     }),
   };

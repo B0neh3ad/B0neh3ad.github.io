@@ -10,7 +10,7 @@ export function start(port, back) {
   const put = (b) => { const s = sha1("blob", b); blobs.set(s, b); return s; };
   const repos = { "B0neh3ad/B0neh3ad.github.io": { isPrivate: false, files: new Map() }, "B0neh3ad/blog-drafts": { isPrivate: true, files: new Map([["README.md", put(Buffer.from("x"))]]) } };
   const walk = (d) => { for (const n of readdirSync(BLOG + d)) { const p = `${d}/${n}`; if (statSync(BLOG + p).isDirectory()) walk(p); else repos["B0neh3ad/B0neh3ad.github.io"].files.set(p, put(readFileSync(BLOG + p))); } };
-  walk("_posts"); walk("assets/images");
+  walk("_posts"); walk("assets/images"); walk("_data"); walk("_pages/categories");
   const trees = new Map(), commits = new Map();
   for (const r of Object.values(repos)) { r.tree = rand(); trees.set(r.tree, r.files); r.head = rand(); commits.set(r.head, { tree: r.tree }); }
   const ls = (files, dir) => { const m = new Map(); for (const [p, s] of files) { if (dir && !p.startsWith(dir + "/")) continue; const rest = dir ? p.slice(dir.length + 1) : p, i = rest.indexOf("/"); m.set(i < 0 ? rest : rest.slice(0, i), i < 0 ? s : null); } return m.size ? [...m].map(([name, s]) => ({ name, oid: s ?? rand(), object: s ? { text: blobs.get(s).toString("utf8"), isTruncated: false } : { entries: ls(files, dir ? `${dir}/${name}` : name) } })) : null; };
@@ -36,6 +36,8 @@ export function start(port, back) {
       const { query, variables: v } = JSON.parse(raw), r = repos[`${v.owner}/${v.name}`], obj = (e) => { const x = ls(r.files, e.replace("main:", "")); return x && { entries: x }; };
       const o = { isPrivate: r.isPrivate, ref: { target: { oid: r.head, tree: { oid: r.tree, entries: ls(r.files, "") } } } };
       if (v.path) o.object = obj(v.path); if (query.includes('"main:_posts"')) o.object = obj("main:_posts");
+      const blob = (e) => { const s = r.files.get(e.replace("main:", "")); return s ? { oid: s, text: blobs.get(s).toString("utf8") } : null; };
+      if (query.includes("nav:")) o.nav = blob("_data/navigation.yml"); if (v.page) { o.page = blob(v.page); o.dirs = obj("main:_posts"); }
       if (v.dir) { o.posts = obj(v.dir); o.images = obj("main:assets/images"); }
       return send(200, { data: { repository: o } });
     }

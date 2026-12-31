@@ -1,5 +1,6 @@
 // 서버(src/worker.js)와 주고받는 부분. 글 목록과 초안의 해석은 여기서 한다.
 export const BLOG = "https://b0neh3ad.github.io";
+import { readGroups } from "./category.js";
 
 export async function api(path, body) {
   let r;
@@ -18,7 +19,7 @@ async function query(path) {
 
 /* 카테고리는 실제 글에서 읽는다: 표시 이름 → 폴더, permalink 규칙 */
 export async function loadMeta() {
-  const cats = new Map(), tags = new Map(), slugs = [], root = (await query("/posts")).object;
+  const cats = new Map(), tags = new Map(), slugs = [], repo = await query("/posts"), root = repo.object;
   if (!root) throw new Error("블로그의 글을 읽지 못했습니다");
   for (const dir of root.entries) {
     if (/^[_.]/.test(dir.name)) continue;
@@ -33,12 +34,18 @@ export async function loadMeta() {
       for (const t of list("tags")) tags.set(t, (tags.get(t) ?? 0) + 1);
     }
   }
-  return { categories: [...cats.values()].sort((a, b) => b.count - a.count), tags: [...tags].sort((a, b) => b[1] - a[1]).map(([t]) => t), slugs };
+  // 메뉴에는 있지만 아직 글이 없는 카테고리도 고를 수 있게 한다
+  const groups = readGroups(repo.nav.text);
+  for (const g of groups) for (const c of g.children) {
+    const x = cats.get(c.name) ?? { name: c.name, dir: c.slug, count: 0, permalink: c.slug === c.name.toLowerCase() ? null : `/${c.slug}/:title/` };
+    x.slug = c.slug; x.group = g.title; cats.set(c.name, x);
+  }
+  return { groups, categories: [...cats.values()].sort((a, b) => b.count - a.count), tags: [...tags].sort((a, b) => b[1] - a[1]).map(([t]) => t), slugs };
 }
 
 /* 초안 파일: drafts/<id>/index.md + 이미지. 값은 JSON으로 적는다(YAML의 부분집합이라 GitHub에서도 front matter로 읽힌다) */
-const META = ["title", "category", "tags", "slug", "slugTouched", "toc", "math", "updated"], IMG = /^tmp-([a-z0-9]+)\.(png|jpeg|gif|webp)$/;
-export const draftText = (d) => `---\n${META.map((k) => `${k}: ${JSON.stringify(d[k])}`).join("\n")}\n---\n${d.body}`;
+const META = ["title", "category", "tags", "slug", "slugTouched", "toc", "math", "newCategory", "updated"], IMG = /^tmp-([a-z0-9]+)\.(png|jpeg|gif|webp)$/;
+export const draftText = (d) => `---\n${META.map((k) => `${k}: ${JSON.stringify(d[k] ?? null)}`).join("\n")}\n---\n${d.body}`;
 function parseDraft(id, text) {
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/); if (!m) return null;
   try {

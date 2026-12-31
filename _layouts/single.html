@@ -22,7 +22,7 @@ layout: default
     {%- if rd_design == "walk" or rd_design == "calm" -%}
       <header class="rd-article__head">
         {%- if kind == "post" -%}
-          {%- assign cslug = page.categories[0] | slugify -%}
+          {%- assign cname = page.categories[0] -%}{%- include rd-cat-slug.html name=cname -%}
           <p class="rd-kicker">{{ page.date | date: "%Y.%m.%d" }}{% if page.categories[0] %} · <a href="{{ '/categories/' | append: cslug | append: '/' | relative_url }}">{{ page.categories[0] }}</a>{% endif %}</p>
         {%- endif -%}
         <h1 class="rd-article__title" itemprop="headline">{{ page.title | markdownify | remove: "<p>" | remove: "</p>" | strip }}</h1>

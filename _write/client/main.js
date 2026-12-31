@@ -7,6 +7,7 @@ import { today } from "./post-format.js";
 import * as F from "./fields.js";
 import { h, icon, toast } from "./ui.js";
 import { startSync, sync, needsSync } from "./sync.js";
+import { categoryPicker, commitPickers } from "./picker.js";
 import { BLOG, loadMeta } from "./remote.js";
 
 const app = document.getElementById("app");
@@ -99,14 +100,14 @@ function mount() {
   });
   dlg.append(h("div", { class: "sheet__in" },
     h("section", {}, h("h2", {}, "목록에 보이는 모습"), h("div", { class: "rd-item__link" }, h("span", { class: "rd-item__tx" }, t, m), thumb), F.fileInfo()),
-    h("section", {}, field("카테고리", F.categoryChips(), "category"), field("주소", F.slugField(), "slug"), F.tocToggle(), F.mathToggle(), F.err("title"), F.err("body"),
+    h("section", {}, field("카테고리", categoryPicker(), "category"), field("주소", F.slugField(), "slug"), F.tocToggle(), F.mathToggle(), F.err("title"), F.err("body"),
       h("div", { class: "row" }, h("button", { type: "button", class: "btn btn--quiet", onclick: () => dlg.close() }, "취소"), F.publishButton("발행하기")))));
-  const openSheet = async () => { if (!store.meta.categories.length) await meta(); store.errors = {}; store.emit("sheet"); if (!store.draft.title.trim() || !store.draft.body.trim()) { store.check(); const { title, body } = store.errors; store.errors = Object.fromEntries(Object.entries({ title, body }).filter(([, v]) => v)); store.emit("errors"); return; } dlg.showModal(); };
+  const openSheet = async () => { if (!commitPickers()) return; if (!store.meta.categories.length) await meta(); store.errors = {}; store.emit("sheet"); if (!store.draft.title.trim() || !store.draft.body.trim()) { store.check(); const { title, body } = store.errors; store.errors = Object.fromEntries(Object.entries({ title, body }).filter(([, v]) => v)); store.emit("errors"); return; } dlg.showModal(); };
   const left = h("div", { class: "a-left" }, head, cm, h("footer", { class: "a-foot" }, exit(), F.saveStatus(), F.draftsButton(), h("button", { type: "button", class: "btn btn--main", onclick: openSheet }, "발행")));
   const root = h("div", { class: "a" }, left, pv.pane, dlg);
   app.append(root);
   const view = createEditor(cm);
-  head.append(tabs(root, syncScroll(view, pv)), F.titleField(() => view.focus()), F.err("title"), F.tagField(), toolbar(view, ALL), F.err("body"));
+  head.append(tabs(root, syncScroll(view, pv)), categoryPicker(), F.titleField(() => view.focus()), F.err("title"), F.tagField(), toolbar(view, ALL), F.err("body"));
   addEventListener("publish-blocked", () => { if (!dlg.open && (store.errors.category || store.errors.slug)) dlg.showModal(); });
   return view;
 }

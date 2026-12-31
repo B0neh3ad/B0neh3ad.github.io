@@ -2,6 +2,7 @@ import "katex/dist/katex.min.css";
 import "./style.css";
 import { store, blank, id } from "./store.js";
 import { createEditor, toolbar, EditorView } from "./editor.js";
+import { imageResizer } from "./resizer.js";
 import { renderInto, inlineTitle } from "./preview.js";
 import { today } from "./post-format.js";
 import * as F from "./fields.js";
@@ -20,7 +21,7 @@ function previewPane(cls = "") {
   const kicker = h("p", { class: "rd-kicker" }), title = h("h1", { class: "rd-article__title" }), content = h("div", { class: "rd-content" }), tags = h("div", { class: "rd-tags" });
   const pane = h("div", { class: `pv ${cls}`, tabIndex: 0, role: "region", "aria-label": "미리보기" }, h("article", {}, h("header", { class: "rd-article__head" }, kicker, title), content, tags));
   let t;
-  const draw = () => { renderInto(content, store.draft); };
+  const draw = () => { clearTimeout(t); renderInto(content, store.draft); content.querySelectorAll("img[data-at]").forEach((i) => { i.tabIndex = 0; }); };
   store.on((w) => {
     const d = store.draft;
     kicker.textContent = [day(), d.category].filter(Boolean).join(" · ");
@@ -29,7 +30,7 @@ function previewPane(cls = "") {
     if (["saved", "errors", "title", "sync"].includes(w)) return;
     clearTimeout(t); t = setTimeout(draw, w === "body" ? 90 : 0);
   });
-  return { pane, content };
+  return { pane, content, draw };
 }
 // 작성 화면과 미리보기의 위치를 맞춘다. 넓은 화면은 스크롤할 때, 좁은 화면은 탭을 바꿀 때.
 function syncScroll(view, { pane, content }) {
@@ -113,6 +114,7 @@ function mount() {
   const root = h("div", { class: "a" }, left, pv.pane, dlg);
   app.append(root);
   const view = createEditor(cm);
+  imageResizer(pv.content, view, pv.draw);
   head.append(tabs(root, syncScroll(view, pv)), categoryPicker(), F.titleField(() => view.focus()), F.err("title"), F.tagField(), toolbar(view, ALL), F.err("body"));
   addEventListener("publish-blocked", () => { if (!dlg.open && (store.errors.category || store.errors.slug)) dlg.showModal(); });
   return openSheet;

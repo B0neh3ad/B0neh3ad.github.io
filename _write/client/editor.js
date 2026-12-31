@@ -1,5 +1,5 @@
 import { EditorState, Prec } from "@codemirror/state";
-import { EditorView, keymap, placeholder, ViewPlugin, Decoration } from "@codemirror/view";
+import { EditorView, keymap, placeholder, ViewPlugin, Decoration, MatchDecorator } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { syntaxTree, syntaxHighlighting, HighlightStyle } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -14,6 +14,10 @@ const style = HighlightStyle.define([
   { tag: t.monospace, class: "md-code" }, { tag: t.link, class: "md-link" }, { tag: t.url, class: "md-url" },
   { tag: [t.processingInstruction, t.contentSeparator, t.labelName], class: "md-mark" },
 ]);
+
+// 이미지 뒤의 {: width="50%"} 는 주소처럼 흐리게
+const attrs = new MatchDecorator({ regexp: /(?<=\))\{:[^}\n]*\}/g, decoration: Decoration.mark({ class: "md-url" }) });
+const dimAttrs = ViewPlugin.define((v) => ({ marks: attrs.createDeco(v), update(u) { this.marks = attrs.updateDeco(u, this.marks); } }), { decorations: (p) => p.marks });
 
 /* ---------- 서식 명령 ---------- */
 const wrap = (mark, end = mark) => (v) => {
@@ -100,7 +104,7 @@ export function createEditor(parent, { hint = "내용을 입력하세요" } = {}
   const state = (doc) => EditorState.create({ doc, extensions: [
     history(), EditorView.lineWrapping, placeholder(hint),
     EditorView.contentAttributes.of({ "aria-label": "본문", spellcheck: "false" }),
-    markdown({ base: markdownLanguage, completeHTMLTags: false }), syntaxHighlighting(style), decorations,
+    markdown({ base: markdownLanguage, completeHTMLTags: false }), syntaxHighlighting(style), decorations, dimAttrs,
     Prec.high(keymap.of([{ key: "Mod-b", run: cmd.bold }, { key: "Mod-i", run: cmd.italic }, { key: "Mod-k", run: cmd.link }])),
     keymap.of([...historyKeymap, ...defaultKeymap, indentWithTab]),
     EditorView.domEventHandlers({

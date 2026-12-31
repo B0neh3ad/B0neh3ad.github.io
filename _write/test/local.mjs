@@ -8,6 +8,7 @@ const { stdout } = await run("git", ["-C", REPO, "-c", "core.quotepath=false", "
 for (const f of stdout.split("\n").filter((f) => f && !/^(\.claude|_write-prototype)\//.test(f))) await fs.cp(`${REPO}/${f}`, `${BOX}/${f}`); // 아직 커밋하지 않은 수정
 await fs.writeFile(`${BOX}/_local.yml`, `url: ${BLOG}\nwrite_url: http://localhost:${P}\n`); await fs.symlink(`${W}/node_modules`, `${BOX}/_write/node_modules`);
 for (const f of await fs.readdir(`${BOX}/_write`, { recursive: true })) if (!f.startsWith("node_modules") && /\.(js|mjs|html)$/.test(f)) { const p = `${BOX}/_write/${f}`, t = await fs.readFile(p, "utf8"); if (t.includes(LIVE)) await fs.writeFile(p, t.replaceAll(LIVE, BLOG)); }
+const sec = `${BOX}/_write/src/security.mjs`; await fs.writeFile(sec, (await fs.readFile(sec, "utf8")).replace("img-src 'self'", `img-src 'self' ${BLOG}`)); // 로컬 블로그는 http라 이미지가 막힌다
 const site = () => run("bundle", ["exec", "jekyll", "build", "-q", "-s", BOX, "-d", SITE, "--config", `${BOX}/_config.yml,${BOX}/_local.yml`], { cwd: REPO, maxBuffer: 1 << 26, env });
 await Promise.all([site(), run("node", ["build.mjs"], { cwd: `${BOX}/_write` })]);
 const { start, CLIENT } = await import(`${BOX}/_write/test/fake-github.mjs`), gh = await start(G);

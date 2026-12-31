@@ -120,3 +120,13 @@ dialog { color: var(--fg); } dialog::backdrop { background: rgb(0 0 0 / .36); }
 /* 공개 범위 */
 .seg { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); } .seg button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 14px; cursor: pointer; } .seg [aria-pressed="true"] { background: var(--accent-soft); color: var(--fg); } .seg button:disabled { opacity: .4; cursor: default; }
 .seg svg, .c-g span svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .c-g span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* 미리보기에서 이미지 크기 조절 */
+.pv article { position: relative; } .pv img[data-at] { cursor: pointer; } .pv img[data-at]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rz { position: absolute; z-index: 2; pointer-events: none; } .rz[hidden] { display: none; }
+.rz__grip { position: absolute; top: 0; bottom: 0; width: 28px; pointer-events: auto; cursor: ew-resize; touch-action: none; } .rz__grip--l { left: -10px; } .rz__grip--r { right: -10px; }
+.rz__grip::after { content: ""; position: absolute; top: 50%; left: 50%; width: 6px; height: min(44px, 60%); transform: translate(-50%, -50%); border-radius: 99px; background: var(--fg); box-shadow: 0 0 0 1.5px var(--bg); opacity: .75; } .rz__grip:hover::after, .is-drag .rz__grip::after { opacity: 1; }
+.rz__bar { position: absolute; bottom: -29px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 1px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 6px 20px rgb(0 0 0 / .12); pointer-events: auto; white-space: nowrap; }
+.rz__bar button { min-height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 12.5px; cursor: pointer; } .rz__bar button:hover { color: var(--fg); } .rz__bar [aria-pressed="true"] { background: var(--accent-soft); color: var(--fg); }
+.rz__now { min-height: 28px; display: inline-flex; align-items: center; padding: 0 9px; color: var(--accent); font: 500 12.5px var(--font-mono); } .rz__now[hidden] { display: none; } .is-drag .rz__bar button { display: none; }
+@media (hover: none) { .rz__bar button { min-height: 36px; padding: 0 11px; font-size: 13.5px; } .rz__grip { width: 40px; } .rz__grip--l { left: -16px; } .rz__grip--r { right: -16px; } .rz__bar { bottom: -36px; } }

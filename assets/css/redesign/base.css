@@ -60,6 +60,9 @@ img { max-width: 100%; height: auto; }
 .rd-cats a:hover { color: var(--fg); background: var(--accent-soft); }
 .rd-cats a.is-active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
 .rd-cats a.is-active b { opacity: 1; }
+/* edit link, owner only */
+.rd-cats .rd-cats__edit { display: none; font-size: 13px; opacity: .8; } .rd-owner .rd-cats .rd-cats__edit { display: flex; } .rd-cats .rd-cats__edit:hover { opacity: 1; }
+.rd-cats__edit span { display: inline-flex; align-items: center; gap: 6px; } .rd-cats__edit svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 /* hamburger + menu panel: only on narrow screens */
 .rd-burger, .rd-menu { display: none; }

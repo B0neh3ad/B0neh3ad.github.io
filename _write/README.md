@@ -11,6 +11,7 @@
 | `src/worker.js`, `session.js`, `github.js` | 로그인, 세션, 저장소 읽기·쓰기 |
 | `client/` | 에디터 화면 |
 | `client/category.js` | 카테고리 규칙. 새 카테고리는 발행할 때 글 폴더, `_pages/categories`, `_data/navigation.yml`에 함께 만든다 |
+| `client/categories.js`, `menu.js` | 카테고리 편집 화면(`/categories`)과 바뀔 파일 계산. 이름을 바꾸거나 글을 옮겨도 글 주소는 그대로 둔다 |
 | `static/` | 로그인·로그아웃 화면 |
 | `test/` | `npm test`: 가짜 GitHub에 연결해 전체 흐름 확인 |
 

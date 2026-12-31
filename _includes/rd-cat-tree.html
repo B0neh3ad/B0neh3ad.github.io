@@ -11,6 +11,9 @@
   {%- for group in site.data.navigation.categories -%}
     {%- assign solo = false -%}
     {%- if group.children.size == 1 and group.children[0].title == group.title -%}{%- assign solo = true -%}{%- endif -%}
+    {%- assign group_count = 0 -%}
+    {%- for child in group.children -%}{%- assign group_count = group_count | plus: site.categories[child.title].size -%}{%- endfor -%}
+    {%- if group_count > 0 -%}
     <div class="rd-cats__group">
       {%- unless solo -%}<p class="rd-cats__title">{{ group.title }}</p>{%- endunless -%}
       <ul>
@@ -22,5 +25,7 @@
         {%- endfor -%}
       </ul>
     </div>
+    {%- endif -%}
   {%- endfor -%}
+  {%- if site.write_url -%}<a class="rd-cats__edit" href="{{ site.write_url }}/categories" rel="nofollow" data-write><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19 4 20zM14.5 6l3.5 3.5"/></svg>카테고리 편집</span></a>{%- endif -%}
 </div>

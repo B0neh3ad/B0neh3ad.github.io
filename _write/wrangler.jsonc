@@ -5,7 +5,7 @@
   "workers_dev": true,
   "preview_urls": false,
   // 정적 파일은 무료·무제한이다. 로그인 확인이 필요한 경로만 Worker를 거친다.
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/api/*", "/auth/*"] },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/categories", "/api/*", "/auth/*"] },
   "vars": {
     "OWNER_ID": "78327074", // github.com/B0neh3ad 의 숫자 id (아이디는 바뀔 수 있다)
     "BLOG_URL": "https://b0neh3ad.github.io",

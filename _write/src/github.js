@@ -3,6 +3,7 @@ import { readGroups, addToMenu, pagePath, pageText, checkCategory } from "../cli
 export const fail = (code, message) => Object.assign(new Error(message), { code });
 const ID = /^[a-z0-9]{4,16}$/, SHA = /^[0-9a-f]{40}$/, IMG = /^tmp-[a-z0-9]+\.(png|jpeg|gif|webp)$/;
 const POST = /^_posts\/([\w-]+)\/(\d{4}-\d\d-\d\d)-([a-z0-9]+(?:[-+][a-z0-9]+)*)\.md$/, POST_IMG = /^assets\/images\/([a-z0-9-]+\.(?:png|jpg|gif|webp))$/;
+const EDITABLE = /^(_posts\/[\w-]+\/[^/]+\.md|_pages\/categories\/category-[a-z0-9-]+\.md|_data\/navigation\.yml)$/;
 const blobSha = async (text) => {
   const b = new TextEncoder().encode(text), head = new TextEncoder().encode(`blob ${b.length}\0`), all = new Uint8Array(head.length + b.length);
   all.set(head); all.set(b, head.length);
@@ -86,6 +87,17 @@ export function github({ request, blogRepo, draftsRepo }) {
       await commit(draftsRepo, now.ref, `Remove draft: ${String(title ?? "").trim() || id}`.slice(0, 200), now.files.map((f) => file(`drafts/${id}/${f.name}`, null)));
       return {};
     }),
+
+    categories: () => gql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${HEAD} nav:object(expression:"main:${NAV}"){... on Blob{text}} pages:object(expression:"main:_pages/categories"){... on Tree{entries{name object{... on Blob{text}}}}} object(expression:"main:_posts"){... on Tree{entries{name object{... on Tree{entries{name object{... on Blob{text}}}}}}}}}}`, split(blogRepo)),
+    // 바뀔 파일은 브라우저가 계산한다(client/menu.js). 여기서는 정해진 곳만 쓰는지, 글이 사라지지 않는지, 그 사이 블로그가 바뀌지 않았는지 본다
+    async saveCategories({ base, files }) {
+      if (typeof base !== "string" || !Array.isArray(files) || !files.length || !files.every((f) => f && typeof f.path === "string" && EDITABLE.test(f.path) && (f.text === null || (typeof f.text === "string" && f.text)))) throw fail(400, "잘못된 요청입니다");
+      const name = (f) => f.path.split("/").pop(), kept = new Set(files.filter((f) => f.text !== null && f.path.startsWith("_posts/")).map(name));
+      if (new Set(files.map((f) => f.path)).size !== files.length || files.some((f) => f.text === null && (f.path === NAV || (f.path.startsWith("_posts/") && !kept.has(name(f)))))) throw fail(400, "글이나 메뉴를 지우는 요청은 받지 않습니다");
+      const stale = fail(409, "그 사이 블로그가 바뀌었습니다"), { ref } = await graphql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${HEAD}}}`, split(blogRepo));
+      if (ref.target.oid !== base) throw stale;
+      try { return { commit: await commit(blogRepo, ref, "Edit categories", files.map((f) => (f.text === null ? file(f.path, null) : { path: f.path, mode: "100644", type: "blob", content: f.text }))) }; } catch (e) { throw e.moved ? stale : e; }
+    },
 
     publish: ({ path, text, title, images, category }) => retry(async () => {
       const m = typeof path === "string" && path.match(POST);

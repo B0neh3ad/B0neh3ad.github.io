@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "npm run build --silent && node test/category.mjs && node test/flow.mjs",
+    "test": "npm run build --silent && node test/category.mjs && node test/menu.mjs && node test/flow.mjs",
     "deploy": "npm run build --silent && wrangler deploy"
   },
   "dependencies": {

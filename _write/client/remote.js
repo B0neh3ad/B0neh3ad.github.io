@@ -38,10 +38,21 @@ export async function loadMeta() {
   const groups = readGroups(repo.nav.text);
   for (const g of groups) for (const c of g.children) {
     const x = cats.get(c.name) ?? { name: c.name, dir: c.slug, count: 0, permalink: c.slug === c.name.toLowerCase() ? null : `/${c.slug}/:title/` };
-    x.slug = c.slug; x.group = g.title; cats.set(c.name, x);
+    // 이름을 바꾸거나 글을 옮긴 카테고리에는 옛 주소를 적어 둔 글이 섞여 있다. 새 글의 주소는 메뉴의 주소로 정한다
+    x.permalink = c.slug === c.name.toLowerCase() ? null : `/${c.slug}/:title/`; x.slug = c.slug; x.group = g.title; cats.set(c.name, x);
   }
   return { groups, categories: [...cats.values()].sort((a, b) => b.count - a.count), tags: [...tags].sort((a, b) => b[1] - a[1]).map(([t]) => t), slugs };
 }
+
+/* 카테고리 편집: 메뉴, 글, 카테고리 페이지의 원문과 그때의 커밋 */
+export async function loadCategories() {
+  const r = await query("/categories"), posts = [], pages = {};
+  if (!r.ref || !r.nav?.text || !r.pages || !r.object) throw new Error("블로그의 카테고리를 읽지 못했습니다");
+  for (const d of r.object.entries) for (const f of d.object?.entries ?? []) if (typeof f.object?.text === "string") posts.push({ path: `_posts/${d.name}/${f.name}`, text: f.object.text });
+  for (const f of r.pages.entries) pages[`_pages/categories/${f.name}`] = f.object?.text;
+  return { head: r.ref.target.oid, nav: r.nav.text, posts, pages };
+}
+export const saveCategories = async (base, files) => (await api("/categories", { base, files })).json();
 
 /* 초안 파일: drafts/<id>/index.md + 이미지. 값은 JSON으로 적는다(YAML의 부분집합이라 GitHub에서도 front matter로 읽힌다) */
 const META = ["title", "category", "tags", "slug", "slugTouched", "toc", "math", "newCategory", "updated"], IMG = /^tmp-([a-z0-9]+)\.(png|jpeg|gif|webp)$/;

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { start, CLIENT } from "./fake-github.mjs";
+import { readEntries, plan } from "../client/menu.js";
 const P = 8799, G = 8798, O = `http://localhost:${P}`, F = `http://127.0.0.1:${G}`;
 const gh = await start(G);
 const vars = { GITHUB_WEB: F, GITHUB_API: F, GITHUB_CLIENT_ID: CLIENT.id, GITHUB_CLIENT_SECRET: CLIENT.secret, SESSION_SECRET: "x".repeat(40) };
@@ -12,26 +13,26 @@ process.on("exit", stop); for (const s of ["SIGINT", "SIGTERM"]) process.on(s, (
 const go = (u, o = {}) => fetch(u.startsWith("http") ? u : O + u, { redirect: "manual", ...o });
 for (let i = 0; ; i++) { try { await go("/login"); break; } catch { if (i > 60) { console.error(out); process.exit(1); } await new Promise((r) => setTimeout(r, 500)); } }
 const ok = (n) => console.log("ok  ", n);
-const login = async (as) => {
-  const a = await go("/auth/login"), c1 = a.headers.getSetCookie()[0].split(";")[0];
+const login = async (as, q = "") => {
+  const a = await go("/auth/login" + q), c1 = a.headers.getSetCookie()[0].split(";")[0];
   const cb = (await go(`${a.headers.get("location")}&as=${as}`)).headers.get("location"), c = await go(cb, { headers: { cookie: c1 } });
   return { to: c.headers.get("location"), cookie: c.headers.getSetCookie().find((x) => x.startsWith("__Host-write=") && !x.includes("Max-Age=0")), cb, c1 };
 };
 const post = (u, b, cookie, origin = O) => go(u, { method: "POST", headers: { ...(origin && { origin }), "content-type": "application/json", ...(cookie && { cookie }) }, body: JSON.stringify(b) });
 
-let r = await go("/"); assert.equal(r.headers.get("location"), "/login"); ok("비로그인은 로그인 화면으로");
+let r = await go("/"); assert.equal(r.headers.get("location"), "/login"); r = await go("/categories"); assert.equal(r.headers.get("location"), "/login?next=categories"); ok("비로그인은 로그인 화면으로");
 r = await go("/login"); assert.equal(r.status, 200); assert.match(r.headers.get("content-security-policy"), /script-src 'self'/); ok("로그인 화면과 보안 헤더");
-for (const u of ["/api/posts", "/api/drafts"]) assert.equal((await go(u)).status, 401); assert.equal((await post("/api/posts", {})).status, 401); ok("비로그인 API 401");
+for (const u of ["/api/posts", "/api/drafts", "/api/categories"]) assert.equal((await go(u)).status, 401); assert.equal((await post("/api/categories", {})).status, 401); assert.equal((await post("/api/posts", {})).status, 401); ok("비로그인 API 401");
 const other = await login("someone-else"); assert.equal(other.to, "/login?denied=someone-else"); assert.equal(other.cookie, undefined);
 await new Promise((r) => setTimeout(r, 300)); assert.equal(gh.tokens.size, 0); ok("다른 계정은 세션 없음, 받은 토큰도 폐기");
 const me = await login("B0neh3ad"); assert.equal(me.to, "/"); assert.match(me.cookie, /HttpOnly/); assert.match(me.cookie, /Secure/); assert.match(me.cookie, /Max-Age=28800/);
-const C = me.cookie.split(";")[0]; assert.ok(!C.includes("ghu_")); ok("주인 계정 로그인");
+const C = me.cookie.split(";")[0]; assert.ok(!C.includes("ghu_")); assert.equal((await login("B0neh3ad", "?next=categories")).to, "/categories"); assert.equal((await login("B0neh3ad", "?next=//evil.example")).to, "/"); ok("주인 계정 로그인, 보던 화면으로 돌아가기");
 assert.match((await go(me.cb)).headers.get("location"), /error=state/); ok("다른 브라우저의 콜백 거부");
 assert.match((await go(me.cb, { headers: { cookie: me.c1 } })).headers.get("location"), /error=github/); ok("로그인 코드 재사용 거부");
 assert.equal((await go("/api/drafts", { headers: { cookie: me.c1.replace("__Host-write-oauth", "__Host-write") } })).status, 401);
 assert.equal((await go("/api/drafts", { headers: { cookie: C.slice(0, -2) + (C.endsWith("AA") ? "BB" : "AA") } })).status, 401); ok("바꿔치기하거나 고친 쿠키 거부");
 for (const o of ["https://evil.example", null]) assert.equal((await post("/api/posts", {}, C, o)).status, 403); ok("외부 origin 거부");
-r = await go("/", { headers: { cookie: C } }); assert.equal(r.status, 200); assert.match(await r.text(), /app\.js/); assert.equal(r.headers.get("cache-control"), "no-store"); ok("에디터 화면");
+r = await go("/", { headers: { cookie: C } }); assert.equal(r.status, 200); assert.match(await r.text(), /app\.js/); assert.equal(r.headers.get("cache-control"), "no-store"); r = await go("/categories", { headers: { cookie: C } }); assert.equal(r.status, 200); assert.match(await r.text(), /categories\.js/); ok("에디터와 카테고리 편집 화면");
 
 const text = (t) => `---\ntitle: ${JSON.stringify(t)}\n---\n본문 ![a](/assets/images/tmp-abc.png)`, png = Buffer.from("iVBORw0KGgoAAAANSUhEUg==", "base64");
 const up = async (to) => (await (await post(`/api/upload/${to}`, { content: png.toString("base64"), encoding: "base64" }, C)).json()).sha;
@@ -55,8 +56,15 @@ assert.equal((await post("/api/posts", { ...cp, path: "_posts/boj/2026-12-30-fir
 gh.race = 1; r = await post("/api/posts", cp, C); assert.equal(r.status, 201); assert.equal(B.files.size, n0 + 2); const body = (p) => gh.blobs.get(B.files.get(p)).toString();
 assert.match(body("_pages/categories/category-reading.md"), /taxonomy: "독서"/); assert.match(body("_data/navigation.yml"), /github-pages\n      - title: "독서"\n        url: \/categories\/reading\n/); assert.equal((await post("/api/posts", { ...cp, path: "_posts/reading/2026-12-30-second.md" }, C)).status, 409);
 assert.equal((await post("/api/posts", { ...cp, path: "_posts/reading/2026-12-30-second.md", category: null }, C)).status, 201); ok("새 카테고리: 글, 페이지, 메뉴를 커밋 하나로");
+const cats = async () => (await (await go("/api/categories", { headers: { cookie: C } })).json()).data.repository, now = await cats(), head = now.ref.target.oid, n1 = B.files.size;
+const posts = now.object.entries.flatMap((d) => d.object.entries.map((f) => ({ path: `_posts/${d.name}/${f.name}`, text: f.object.text }))), pages = Object.fromEntries(now.pages.entries.map((f) => [`_pages/categories/${f.name}`, f.object.text]));
+const was = readEntries(now.nav.text, posts).map((e, i) => ({ ...e, gid: `g${i}` })), next = structuredClone(was); next[0].items[0].name = "Front"; const [boj] = next[2].items.splice(0, 1), edit = plan({ nav: now.nav.text, posts, pages, before: was, entries: next, gone: { BOJ: { ...boj, to: "etc" } } }).files;
+for (const files of [[], [{ path: "_config.yml", text: "x" }], [{ path: "_posts/../../x.md", text: "x" }], [{ path: "_posts/boj/2021-08-12-boj-1009.md", text: null }], [{ path: "_data/navigation.yml", text: null }], [{ path: "_data/navigation.yml", text: "" }]]) assert.equal((await post("/api/categories", { base: head, files }, C)).status, 400, JSON.stringify(files));
+assert.equal((await post("/api/categories", { base: "0".repeat(40), files: edit }, C)).status, 409); gh.race = 1; assert.equal((await post("/api/categories", { base: head, files: edit }, C)).status, 409); assert.equal((await cats()).nav.text, now.nav.text); ok("카테고리 편집: 정해진 파일만, 글 삭제와 그 사이 바뀐 블로그는 거부");
+r = await post("/api/categories", { base: (await cats()).ref.target.oid, files: edit }, C); assert.equal(r.status, 200); assert.equal((await r.json()).commit, B.head); assert.equal(B.files.size, n1 - 1); assert.equal(B.message, "Edit categories");
+assert.match(body("_pages/categories/category-frontend.md"), /taxonomy: "Front"/); assert.ok(!B.files.has("_pages/categories/category-boj.md")); assert.match(body("_posts/etc/2021-08-12-boj-1009.md"), /permalink: \/boj\/:title\//); ok("카테고리 편집: 이름 변경과 삭제를 커밋 하나로");
 gh.down = true; assert.equal((await go("/api/drafts", { headers: { cookie: C } })).status, 502); gh.down = false; ok("GitHub 장애는 502");
-r = await go("/auth/logout", { method: "POST", headers: { origin: O, cookie: C } }); assert.equal(r.status, 204); await new Promise((r) => setTimeout(r, 300)); assert.equal(gh.tokens.size, 0);
+const live = gh.tokens.size; r = await go("/auth/logout", { method: "POST", headers: { origin: O, cookie: C } }); assert.equal(r.status, 204); await new Promise((r) => setTimeout(r, 300)); assert.equal(gh.tokens.size, live - 1);
 r = await go("/api/drafts", { headers: { cookie: C } }); assert.notEqual(r.status, 200); ok("로그아웃하면 토큰 폐기, 훔친 쿠키도 무효");
 if (process.argv.includes("--keep")) { console.log("시험 서버:", O); await new Promise(() => {}); }
 process.exit(0);

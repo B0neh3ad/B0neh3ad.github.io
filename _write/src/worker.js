@@ -25,7 +25,7 @@ async function auth(req, env, ctx, url, me) {
   if (url.pathname === "/auth/login" && req.method === "GET") {
     const state = rand(), verifier = rand();
     const q = new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, redirect_uri: back, state, scope: "offline_access", allow_signup: "false", code_challenge: await sha256(verifier), code_challenge_method: "S256" });
-    return go(`${gh.web}/login/oauth/authorize?${q}`, cookie(OAUTH, await seal(env.SESSION_SECRET, "oauth", { state, verifier }, 600), 600));
+    return go(`${gh.web}/login/oauth/authorize?${q}`, cookie(OAUTH, await seal(env.SESSION_SECRET, "oauth", { state, verifier, next: url.searchParams.get("next") === "categories" ? "/categories" : "/" }, 600), 600));
   }
   if (url.pathname === "/auth/callback" && req.method === "GET") {
     const clear = cookie(OAUTH, "", 0), st = await unseal(env.SESSION_SECRET, "oauth", cookies(req)[OAUTH] ?? ""), code = url.searchParams.get("code");
@@ -38,7 +38,7 @@ async function auth(req, env, ctx, url, me) {
       const u = await r.json();
       if (String(u.id) !== env.OWNER_ID) { ctx.waitUntil(revoke(env, t.access_token)); return go(`/login?denied=${encodeURIComponent(u.login)}`, clear); }
       const age = Math.min(HOURS8, t.expires_in ?? HOURS8); // 갱신용 토큰은 보관하지 않는다. 만료되면 다시 로그인한다
-      return go("/", clear, cookie(SID, await seal(env.SESSION_SECRET, "session", { login: u.login, token: t.access_token }, age), age));
+      return go(st.next, clear, cookie(SID, await seal(env.SESSION_SECRET, "session", { login: u.login, token: t.access_token }, age), age));
     } catch (e) { console.error("login failed", e.message); return go("/login?error=github", clear); }
   }
   if (url.pathname === "/auth/logout" && req.method === "POST") {
@@ -63,10 +63,12 @@ async function api(req, env, url, me) {
   let m;
   try {
     if (get && p === "/api/posts") return relay(await repo.posts(), "application/json");
+    if (get && p === "/api/categories") return relay(await repo.categories(), "application/json");
     if (get && p === "/api/drafts") return relay(await repo.drafts(), "application/json");
     if (get && (m = p.match(/^\/api\/drafts\/blob\/(\w+)$/))) return relay(await repo.draftBlob(m[1]), "application/octet-stream");
     if (req.method !== "POST") return json({}, 404);
     if ((m = p.match(/^\/api\/upload\/(drafts|blog)$/))) return relay(await repo.upload(m[1], await read(req)), "application/json");
+    if (p === "/api/categories") return json(await repo.saveCategories(await parse(req)));
     if (p === "/api/posts") return json(await repo.publish(await parse(req)), 201);
     if ((m = p.match(/^\/api\/drafts\/([a-z0-9]+)(\/delete)?$/))) return json(await (m[2] ? repo.removeDraft : repo.saveDraft)(m[1], await parse(req)));
     return json({}, 404);
@@ -88,6 +90,7 @@ export default {
     if (url.pathname.startsWith("/auth/")) res = await auth(req, env, ctx, url, me);
     else if (url.pathname.startsWith("/api/")) res = await api(req, env, url, me);
     else if (url.pathname === "/") res = me ? await env.ASSETS.fetch(req) : go("/login");
+    else if (url.pathname === "/categories") res = me ? await env.ASSETS.fetch(req) : go("/login?next=categories");
     else return env.ASSETS.fetch(req);
     res = new Response(res.body, res);
     res.headers.set("cache-control", "no-store");

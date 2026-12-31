@@ -37,7 +37,7 @@ export function start(port, back) {
       const o = { isPrivate: r.isPrivate, ref: { target: { oid: r.head, tree: { oid: r.tree, entries: ls(r.files, "") } } } };
       if (v.path) o.object = obj(v.path); if (query.includes('"main:_posts"')) o.object = obj("main:_posts");
       const blob = (e) => { const s = r.files.get(e.replace("main:", "")); return s ? { oid: s, text: blobs.get(s).toString("utf8") } : null; };
-      if (query.includes("nav:")) o.nav = blob("_data/navigation.yml"); if (v.page) { o.page = blob(v.page); o.dirs = obj("main:_posts"); }
+      if (query.includes("pages:")) o.pages = obj("main:_pages/categories"); if (query.includes("nav:")) o.nav = blob("_data/navigation.yml"); if (v.page) { o.page = blob(v.page); o.dirs = obj("main:_posts"); }
       if (v.dir) { o.posts = obj(v.dir); o.images = obj("main:assets/images"); }
       return send(200, { data: { repository: o } });
     }

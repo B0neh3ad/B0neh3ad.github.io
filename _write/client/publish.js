@@ -1,0 +1,67 @@
+import { store } from "./store.js";
+import { h } from "./ui.js";
+import { pushCurrent, sync } from "./sync.js";
+import { api, upload, BLOG } from "./remote.js";
+import { buildFile } from "./post-format.js";
+
+// GitHub Pages가 새 글을 올릴 때까지 기다린다. 보통 1분 안팎이다
+async function live(url, open) {
+  for (const end = Date.now() + 5 * 60_000; open() && Date.now() < end;) {
+    if (await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" }).then((r) => r.ok, () => false)) return true;
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  return false;
+}
+
+let busy = false;
+export async function publish() {
+  if (busy) return;
+  if (!store.check()) {
+    const el = document.querySelector("dialog[open] .is-error, .is-error");
+    (el?.querySelector?.("input") ?? el)?.focus?.();
+    dispatchEvent(new CustomEvent("publish-blocked"));
+    return;
+  }
+  busy = true;
+  await store.save();
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  const box = h("div", { class: "dlg__in result" }), dlg = h("dialog", { class: "dlg", "aria-label": "발행" }, box);
+  document.body.append(dlg);
+  dlg.addEventListener("close", () => dlg.remove());
+  dlg.oncancel = (e) => { if (busy) e.preventDefault(); };
+  box.replaceChildren(h("span", { class: "spin" }), h("p", { role: "status" }, "글을 저장하는 중입니다"));
+  dlg.showModal();
+
+  const pushed = pushCurrent(); // 목록에서 지우기 전에 마지막 내용을 초안 저장소 기록에 남긴다
+  let status = 0, r = {}, f;
+  try {
+    f = buildFile(store.draft, store.meta);
+    const images = [];
+    for (const i of f.images) images.push({ path: i.path, sha: await upload("blog", i.base64) });
+    r = await (await api("/posts", { path: f.path, text: f.text, title: store.draft.title, images })).json(); status = 201;
+  } catch (e) { status = e.status ?? 0; r = { error: e.message }; }
+  busy = false;
+
+  if (status === 201) {
+    const title = store.draft.title;
+    await pushed;
+    await store.remove(store.draft.id);
+    sync(); dispatchEvent(new Event("published"));
+    const url = BLOG + f.url, note = h("p", { class: "result__live", role: "status" }, "블로그에 반영되는 중입니다. 1분쯤 걸리고, 창을 닫아도 발행은 계속됩니다.");
+    const view = h("a", { class: "btn btn--main", href: `${url}#write=in`, hidden: true }, "글 보기");
+    dlg.oncancel = null;
+    box.replaceChildren(
+      h("h2", {}, "발행했습니다"), h("p", { class: "result__title" }, title), note,
+      h("dl", {}, h("dt", {}, "파일"), h("dd", {}, [f.path, ...f.images.map((i) => i.path)].map((p) => h("code", {}, p))), h("dt", {}, "커밋"), h("dd", {}, h("code", {}, r.commit.slice(0, 7)))),
+      h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: () => dlg.close() }, "새 글"), view));
+    box.querySelector("button").focus();
+    if (await live(url, () => dlg.isConnected)) { note.textContent = "블로그에 올라갔습니다."; view.hidden = false; view.focus(); }
+    else if (dlg.isConnected) { note.replaceChildren("아직 블로그에 보이지 않습니다. ", h("a", { href: "https://github.com/B0neh3ad/B0neh3ad.github.io/actions", target: "_blank", rel: "noopener" }, "빌드 상태"), "를 확인해 주세요."); view.hidden = false; }
+    return;
+  }
+  const expired = status === 401;
+  box.replaceChildren(
+    h("h2", {}, expired ? "로그인이 만료됐습니다" : "발행하지 못했습니다"),
+    h("p", {}, expired ? "쓰던 글은 임시저장돼 있습니다. 다시 로그인하면 이어서 쓸 수 있습니다." : r.error), r.detail && h("pre", {}, r.detail),
+    h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: () => dlg.close() }, "닫기"), expired ? h("a", { class: "btn btn--main", href: "/auth/login" }, "로그인") : h("button", { type: "button", class: "btn btn--main", onclick: () => { dlg.close(); publish(); } }, "다시 시도")));
+}
